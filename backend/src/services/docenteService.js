@@ -140,6 +140,9 @@ async function listAlumnosDisponibles(user, aulaIdParam) {
 }
 
 async function crearRegistroConducta(user, payload) {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    throw new AppError(400, 'Los datos del registro no son válidos.');
+  }
   const alumnoId = parsePositiveInt(payload.alumnoId);
   const categoriaId = parsePositiveInt(payload.categoriaId);
   const puntaje = Number(payload.puntaje);
