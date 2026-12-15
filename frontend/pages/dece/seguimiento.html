@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="/assets/css/base.css" />
   <link rel="stylesheet" href="/assets/css/layout.css" />
   <link rel="stylesheet" href="/assets/css/components.css" />
+  <link rel="stylesheet" href="/assets/css/dece.css" />
 </head>
 <body>
   <div class="app-shell">
@@ -29,84 +30,156 @@
     <div class="main-area">
       <header class="topbar">
         <div class="topbar-breadcrumb">DECE / Seguimiento</div>
-        <div class="topbar-user">Equipo DECE · Orientación (Prototipo)</div>
+        <div class="topbar-user" id="topbarUserLabel">Equipo DECE · Orientación (Avance)</div>
         <div class="topbar-actions">
-          <a href="/index.html" class="btn btn-secondary btn-sm">× Cerrar sesión</a>
+          <a href="/index.html" id="btnSalirDece" class="btn btn-secondary btn-sm">× Cerrar sesión</a>
         </div>
       </header>
 
       <main class="page-content">
-        <div class="alert alert-info">
-          Panel independiente del Departamento de Consejería Estudiantil (DECE) en modo prototipo (Etapa 2). Las notas internas nunca se comparten con las familias.
+        <div id="deceModeBanner" class="alert alert-info">
+          Cargando panel de seguimiento DECE...
         </div>
+        <div id="deceFeedbackAlert" class="alert hidden"></div>
 
         <div class="page-header-row">
           <div>
             <h1 class="page-title">Acompañar a tiempo hace la diferencia</h1>
             <p class="page-subtitle">Consulta los casos del aula y construye un seguimiento en equipo.</p>
           </div>
+          <span class="badge badge-lavender" id="deceStageBadge">Avance Etapa 3</span>
         </div>
 
         <section class="kpi-grid">
           <div class="kpi-card kpi-lavender">
-            <div class="kpi-value">0</div>
+            <div class="kpi-value" id="kpiCasosActivos">0</div>
             <div class="kpi-label">Casos activos</div>
           </div>
           <div class="kpi-card kpi-yellow">
-            <div class="kpi-value">0</div>
+            <div class="kpi-value" id="kpiPendienteRevision">0</div>
             <div class="kpi-label">Pendiente de revisión</div>
           </div>
           <div class="kpi-card kpi-mint">
-            <div class="kpi-value">0</div>
+            <div class="kpi-value" id="kpiEnAcompanamiento">0</div>
             <div class="kpi-label">En acompañamiento</div>
           </div>
         </section>
 
-        <div class="two-col-grid" style="grid-template-columns: 1.15fr 1fr;">
+        <div class="dece-master-detail">
           <section class="card">
             <h2 style="font-size: 1.08rem; font-weight: 800; margin-bottom: 14px;">Casos para seguimiento</h2>
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 16px;">
-              <select class="form-control" disabled>
-                <option>Todas las aulas</option>
+            <div class="dece-filters-row">
+              <select id="filterAulaSelect" class="form-control" aria-label="Filtrar por aula">
+                <option value="">Todas las aulas</option>
               </select>
-              <select class="form-control" disabled>
-                <option>Todos los estados</option>
+              <select id="filterEstadoSelect" class="form-control" aria-label="Filtrar por estado">
+                <option value="">Todos los estados</option>
+                <option value="PENDIENTE_REVISION">Pendiente de revisión</option>
+                <option value="EN_ACOMPANAMIENTO">En acompañamiento</option>
+                <option value="CERRADO">Cerrado</option>
               </select>
             </div>
-            <div class="empty-state">
-              <h3>Sin casos derivados todavía</h3>
-              <p>
-                Cuando un docente marque un registro para seguimiento del DECE, el caso aparecerá en esta lista.
-              </p>
-            </div>
+
+            <div id="casosListContainer"></div>
+
             <p class="text-secondary" style="font-size: 0.8rem; margin-top: 14px; margin-bottom: 0;">
               Acceso restringido al equipo de orientación y bienestar.
             </p>
           </section>
 
           <section class="card" id="observaciones-dece">
-            <h2 style="font-size: 1.08rem; font-weight: 800; margin-bottom: 6px;">Detalle del caso</h2>
-            <p class="text-secondary" style="font-size: 0.86rem; margin-bottom: 14px;">
-              Selecciona un caso de la lista para revisar el último registro docente.
-            </p>
+            <h2 style="font-size: 1.08rem; font-weight: 800; margin-bottom: 12px;">Detalle del caso</h2>
+            <div id="casoDetalleEmpty">
+              <p class="text-secondary" style="font-size: 0.9rem; margin-bottom: 0;">
+                Selecciona un caso de la lista para revisar el último registro docente y la bitácora interna.
+              </p>
+            </div>
 
-            <h3 style="font-size: 0.98rem; font-weight: 800; margin-bottom: 10px;">Observaciones del DECE</h3>
-            <textarea
-              class="form-control"
-              rows="4"
-              placeholder="Escribe una observación o un próximo paso..."
-              disabled
-            ></textarea>
-            <button type="button" class="btn btn-primary btn-block" style="margin-top: 12px;" disabled>
-              Agregar observación
-            </button>
-            <p class="text-secondary" style="font-size: 0.8rem; margin-top: 10px; margin-bottom: 0;">
-              Notas internas. No se comparten con las familias.
-            </p>
+            <div id="casoDetalleContent" class="hidden">
+              <div class="dece-detail-header">
+                <div class="dece-student-row">
+                  <img id="detalleAvatar" src="/assets/img/avatar-menta.svg" alt="Avatar del alumno" class="avatar-circle" />
+                  <div>
+                    <div id="detalleNombre" style="font-weight: 800; font-size: 1.02rem;"></div>
+                    <div id="detalleMeta" class="text-secondary" style="font-size: 0.84rem;"></div>
+                  </div>
+                </div>
+                <div>
+                  <label for="detalleEstadoSelect" class="form-label" style="font-size: 0.76rem; margin-bottom: 4px;">
+                    Estado del caso
+                  </label>
+                  <select id="detalleEstadoSelect" class="form-control" style="min-width: 195px;">
+                    <option value="PENDIENTE_REVISION">Pendiente de revisión</option>
+                    <option value="EN_ACOMPANAMIENTO">En acompañamiento</option>
+                    <option value="CERRADO">Cerrado</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="dece-docente-box">
+                <div class="dece-docente-box-header">
+                  <span>Último registro docente</span>
+                  <span id="detalleUltimoMeta"></span>
+                </div>
+                <p id="detalleUltimaObservacion" style="margin-bottom: 0; font-size: 0.9rem;"></p>
+              </div>
+
+              <h3 style="font-size: 0.98rem; font-weight: 800; margin-bottom: 10px;">Observaciones del DECE</h3>
+              <div id="observacionesTimeline" class="dece-obs-timeline"></div>
+
+              <form id="observacionForm" novalidate>
+                <div class="form-group" style="margin-bottom: 12px;">
+                  <label for="notaInternaInput" class="form-label">Nota interna confidencial *</label>
+                  <textarea
+                    id="notaInternaInput"
+                    class="form-control"
+                    rows="3"
+                    maxlength="2000"
+                    placeholder="Escribe una observación confidencial del seguimiento..."
+                  ></textarea>
+                  <span id="notaInternaError" class="field-error hidden">
+                    Ingresa al menos 5 caracteres para la observación interna.
+                  </span>
+                </div>
+
+                <div class="form-group" style="margin-bottom: 12px;">
+                  <label for="proximoPasoInput" class="form-label">Próximo paso (opcional)</label>
+                  <input
+                    type="text"
+                    id="proximoPasoInput"
+                    class="form-control"
+                    maxlength="300"
+                    placeholder="Ej. Reunión de acompañamiento con docente titular"
+                  />
+                </div>
+
+                <button type="submit" id="btnGuardarObservacion" class="btn btn-primary btn-block">
+                  Agregar observación
+                </button>
+              </form>
+
+              <p class="text-secondary" style="font-size: 0.8rem; margin-top: 10px; margin-bottom: 0;">
+                Notas internas. No se comparten con las familias.
+              </p>
+            </div>
           </section>
         </div>
+
+        <section class="card dece-reports-wip" id="reportes-dece">
+          <div class="page-header-row" style="margin-bottom: 8px;">
+            <div>
+              <h2 style="font-size: 1.05rem; font-weight: 800; margin-bottom: 4px;">Reportes de bienestar</h2>
+              <p class="text-secondary" style="font-size: 0.88rem; margin-bottom: 0;">
+                Módulo en desarrollo para el próximo hito: consolidado de casos cerrados y estadísticas por aula.
+              </p>
+            </div>
+            <span class="badge badge-yellow">Próxima iteración</span>
+          </div>
+        </section>
       </main>
     </div>
   </div>
+
+  <script type="module" src="/assets/js/dece/seguimiento.js"></script>
 </body>
 </html>
