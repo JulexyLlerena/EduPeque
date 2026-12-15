@@ -80,7 +80,7 @@
               </select>
             </div>
 
-            <div id="casosListContainer"></div>
+            <div id="casosListContainer" style="min-width: 0; overflow-wrap: anywhere;"></div>
 
             <p class="text-secondary" style="font-size: 0.8rem; margin-top: 14px; margin-bottom: 0;">
               Acceso restringido al equipo de orientación y bienestar.
@@ -95,20 +95,20 @@
               </p>
             </div>
 
-            <div id="casoDetalleContent" class="hidden">
+            <div id="casoDetalleContent" class="hidden" style="min-width: 0;">
               <div class="dece-detail-header">
-                <div class="dece-student-row">
+                <div class="dece-student-row" style="min-width: 0; flex: 1 1 200px;">
                   <img id="detalleAvatar" src="/assets/img/avatar-menta.svg" alt="Avatar del alumno" class="avatar-circle" />
-                  <div>
+                  <div style="min-width: 0; overflow-wrap: anywhere;">
                     <div id="detalleNombre" style="font-weight: 800; font-size: 1.02rem;"></div>
                     <div id="detalleMeta" class="text-secondary" style="font-size: 0.84rem;"></div>
                   </div>
                 </div>
-                <div>
+                <div style="min-width: 0; flex: 1 1 195px; max-width: 240px;">
                   <label for="detalleEstadoSelect" class="form-label" style="font-size: 0.76rem; margin-bottom: 4px;">
                     Estado del caso
                   </label>
-                  <select id="detalleEstadoSelect" class="form-control" style="min-width: 195px;">
+                  <select id="detalleEstadoSelect" class="form-control">
                     <option value="PENDIENTE_REVISION">Pendiente de revisión</option>
                     <option value="EN_ACOMPANAMIENTO">En acompañamiento</option>
                     <option value="CERRADO">Cerrado</option>
@@ -117,15 +117,15 @@
               </div>
 
               <div class="dece-docente-box">
-                <div class="dece-docente-box-header">
+                <div class="dece-docente-box-header" style="flex-wrap: wrap;">
                   <span>Último registro docente</span>
                   <span id="detalleUltimoMeta"></span>
                 </div>
-                <p id="detalleUltimaObservacion" style="margin-bottom: 0; font-size: 0.9rem;"></p>
+                <p id="detalleUltimaObservacion" style="margin-bottom: 0; font-size: 0.9rem; overflow-wrap: anywhere;"></p>
               </div>
 
               <h3 style="font-size: 0.98rem; font-weight: 800; margin-bottom: 10px;">Observaciones del DECE</h3>
-              <div id="observacionesTimeline" class="dece-obs-timeline"></div>
+              <div id="observacionesTimeline" class="dece-obs-timeline" style="min-width: 0; overflow-wrap: anywhere;"></div>
 
               <form id="observacionForm" novalidate>
                 <div class="form-group" style="margin-bottom: 12px;">
