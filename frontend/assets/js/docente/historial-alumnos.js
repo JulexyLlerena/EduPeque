@@ -56,7 +56,12 @@ function renderTable(registros) {
   clearElement(paginationPages);
 
   if (!registros.items || registros.items.length === 0) {
-    renderEmptyHistory('Cuando registres observaciones para este alumno, aparecerán ordenadas aquí.');
+    const hasFilters = Boolean(state.fechaInicio || state.fechaFin || state.categoriaId);
+    renderEmptyHistory(
+      hasFilters
+        ? 'No se encontraron registros con los filtros aplicados.'
+        : 'Cuando registres observaciones para este alumno, aparecerán ordenadas aquí.'
+    );
     return;
   }
 
@@ -80,16 +85,19 @@ function renderTable(registros) {
     const tr = document.createElement('tr');
 
     const tdFecha = document.createElement('td');
+    tdFecha.style.whiteSpace = 'nowrap';
     tdFecha.textContent = formatDateTimeEs(item.fecha_registro);
 
     const tdCategoria = document.createElement('td');
     tdCategoria.textContent = item.categoria_nombre;
 
     const tdObs = document.createElement('td');
+    tdObs.className = 'td-observacion';
     tdObs.textContent = item.observacion;
 
     const tdPuntaje = document.createElement('td');
     tdPuntaje.style.fontWeight = '700';
+    tdPuntaje.style.whiteSpace = 'nowrap';
     tdPuntaje.textContent = `${item.puntaje} / 5`;
 
     const tdEstado = document.createElement('td');
@@ -123,6 +131,18 @@ function renderTable(registros) {
       loadHistorial();
     });
     paginationPages.appendChild(btn);
+  }
+
+  if (registros.page < registros.totalPages) {
+    const nextBtn = document.createElement('button');
+    nextBtn.type = 'button';
+    nextBtn.className = 'page-btn';
+    nextBtn.textContent = 'Siguiente →';
+    nextBtn.addEventListener('click', () => {
+      state.page = registros.page + 1;
+      loadHistorial();
+    });
+    paginationPages.appendChild(nextBtn);
   }
 }
 
@@ -171,8 +191,18 @@ async function loadHistorial() {
 
 [fechaInicioInput, fechaFinInput, categoriaFilterSelect].forEach((el) => {
   el.addEventListener('change', () => {
-    state.fechaInicio = fechaInicioInput.value;
-    state.fechaFin = fechaFinInput.value;
+    const inicio = fechaInicioInput.value;
+    const fin = fechaFinInput.value;
+    if (inicio && fin && inicio > fin) {
+      fechaInicioInput.classList.add('is-invalid');
+      fechaFinInput.classList.add('is-invalid');
+      showBanner(historialAlert, 'error', 'La fecha "Desde" no puede ser posterior a la fecha "Hasta".');
+      return;
+    }
+    fechaInicioInput.classList.remove('is-invalid');
+    fechaFinInput.classList.remove('is-invalid');
+    state.fechaInicio = inicio;
+    state.fechaFin = fin;
     state.categoriaId = categoriaFilterSelect.value;
     state.page = 1;
     loadHistorial();
@@ -183,6 +213,8 @@ btnLimpiarFiltros.addEventListener('click', () => {
   fechaInicioInput.value = '';
   fechaFinInput.value = '';
   categoriaFilterSelect.value = '';
+  fechaInicioInput.classList.remove('is-invalid');
+  fechaFinInput.classList.remove('is-invalid');
   state.fechaInicio = '';
   state.fechaFin = '';
   state.categoriaId = '';

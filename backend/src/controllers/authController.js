@@ -1,3 +1,4 @@
+const { env } = require('../config/env');
 const authService = require('../services/authService');
 
 async function login(req, res, next) {
@@ -49,7 +50,12 @@ function logout(req, res, next) {
     if (err) {
       return next(err);
     }
-    res.clearCookie('edupeque.sid');
+    res.clearCookie('edupeque.sid', {
+      path: '/',
+      httpOnly: true,
+      sameSite: env.nodeEnv === 'production' ? 'none' : 'lax',
+      secure: env.nodeEnv === 'production'
+    });
     return res.json({ ok: true, message: 'Sesión cerrada correctamente.' });
   });
 }

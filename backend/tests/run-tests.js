@@ -6,11 +6,16 @@ const bcrypt = require('bcryptjs');
 
 const { generateInvitationCode } = require('../src/utils/codeGenerator');
 const {
+  isPlainObject,
   isValidEmail,
+  isValidPhone,
+  isValidLength,
   isValidDateString,
+  isValidBirthDate,
   isValidInvitationCode,
   isStrongPassword,
-  parsePositiveInt
+  parsePositiveInt,
+  parseStrictBoolean
 } = require('../src/utils/validators');
 const { requireDocenteAdmin, requireRole } = require('../src/middleware/authMiddleware');
 const { errorHandler } = require('../src/middleware/errorHandler');
@@ -49,8 +54,22 @@ async function runTests() {
     assert.equal(isValidEmail('invalido@'), false);
     assert.equal(isValidDateString('2026-05-20'), true);
     assert.equal(isValidDateString('2026-02-30'), false);
+    assert.equal(isValidBirthDate('2021-03-15'), true);
+    assert.equal(isValidBirthDate('1800-01-01'), false);
+    assert.equal(isValidBirthDate('2099-01-01'), false);
+    assert.equal(isValidPhone('+593 99 123 4567'), true);
+    assert.equal(isValidPhone('abc'), false);
+    assert.equal(isValidLength('Aula 1', 2, 80), true);
+    assert.equal(isValidLength('A', 2, 80), false);
+    assert.equal(isPlainObject({ a: 1 }), true);
+    assert.equal(isPlainObject([]), false);
+    assert.equal(isPlainObject(null), false);
     assert.equal(parsePositiveInt('5'), 5);
     assert.equal(parsePositiveInt('-1'), null);
+    assert.equal(parsePositiveInt(true), null);
+    assert.equal(parseStrictBoolean(true), true);
+    assert.equal(parseStrictBoolean(false), false);
+    assert.equal(parseStrictBoolean('false'), null);
     assert.equal(isStrongPassword('Segura123'), true);
     assert.equal(isStrongPassword('1234'), false);
 
@@ -228,8 +247,70 @@ async function runTests() {
     );
   });
 
-  // 7. Pruebas HTTP de Express + Helmet + rutas protegidas
-  await test('Rutas HTTP protegidas y cabeceras de seguridad Helmet', async () => {
+  // 7. Validaciones administrativas estrictas (booleanos, longitudes, capacidad, desmatriculación)
+  await test('Validaciones administrativas de longitudes, booleanos y capacidad', async () => {
+    const originalFindAula = aulaModel.findById;
+    const originalCountAlumnos = aulaModel.countActiveAlumnos;
+    const originalFindAlumno = alumnoModel.findByIdWithAula;
+    const originalCloseMatricula = alumnoModel.closeActiveMatricula;
+
+    await assert.rejects(() => adminDocenteService.toggleDocenteStatus('1', 'false', { docenteId: 99 }), {
+      statusCode: 400
+    });
+    await assert.rejects(() => adminDocenteService.toggleAulaStatus('1', undefined), {
+      statusCode: 400
+    });
+    await assert.rejects(
+      () =>
+        adminDocenteService.createAula({
+          nombre: 'A'.repeat(81),
+          nivel: 'Inicial 2',
+          periodoLectivo: '2026'
+        }),
+      { statusCode: 400 }
+    );
+    await assert.rejects(() => docenteService.generarCodigoVinculacion({ docenteId: 1 }, null), {
+      statusCode: 400
+    });
+
+    aulaModel.findById = async () => ({ id: 4, nombre: 'Girasoles', activa: 1, capacidad: 10 });
+    aulaModel.countActiveAlumnos = async () => 10;
+    alumnoModel.findByIdWithAula = async () => ({ id: 8, activo: 1, aula_id: 2 });
+    let closedCalled = false;
+    alumnoModel.closeActiveMatricula = async () => {
+      closedCalled = true;
+      return true;
+    };
+
+    try {
+      await assert.rejects(
+        () =>
+          adminDocenteService.createAlumno({
+            nombres: 'Mateo',
+            apellidos: 'Lopez',
+            fechaNacimiento: '2022-01-10',
+            aulaId: 4
+          }),
+        { statusCode: 409 }
+      );
+
+      await assert.rejects(
+        () => adminDocenteService.updateAula('4', { nombre: 'Girasoles', nivel: 'Inicial 2', periodoLectivo: '2026', capacidad: 5 }),
+        { statusCode: 409 }
+      );
+
+      await adminDocenteService.matricularAlumno('8', { aulaId: null });
+      assert.equal(closedCalled, true);
+    } finally {
+      aulaModel.findById = originalFindAula;
+      aulaModel.countActiveAlumnos = originalCountAlumnos;
+      alumnoModel.findByIdWithAula = originalFindAlumno;
+      alumnoModel.closeActiveMatricula = originalCloseMatricula;
+    }
+  });
+
+  // 8. Pruebas HTTP de Express + Helmet + rutas protegidas + errorHandler SQL
+  await test('Rutas HTTP protegidas, cabeceras Helmet y errorHandler SQL', async () => {
     const originalAulas = aulaModel.findAllForAdmin;
     const originalPanel = aulaModel.findAssignedToDocente;
     const originalDocentes = docenteModel.findAll;
@@ -262,6 +343,11 @@ async function runTests() {
       req.session.user = req.body;
       res.json({ ok: true });
     });
+    app.get('/test-sql-too-long', (_req, _res, next) => {
+      const err = new Error('Data too long');
+      err.code = 'ER_DATA_TOO_LONG';
+      next(err);
+    });
     app.use('/api/docente', docenteRoutes);
     app.use(errorHandler);
 
@@ -289,6 +375,9 @@ async function runTests() {
         headers: { Cookie: cookie }
       });
       assert.equal(forbiddenRes.status, 403);
+
+      const sqlLongRes = await fetch(`${baseUrl}/test-sql-too-long`);
+      assert.equal(sqlLongRes.status, 400);
     } finally {
       await new Promise((resolve) => server.close(resolve));
       database.getPool = originalGetPool;

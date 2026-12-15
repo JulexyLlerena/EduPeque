@@ -29,9 +29,10 @@ async function updateDocente(req, res, next) {
 
 async function toggleDocenteStatus(req, res, next) {
   try {
+    const body = req.body || {};
     const docente = await adminDocenteService.toggleDocenteStatus(
       req.params.docenteId,
-      req.body.activo,
+      body.activo,
       req.user
     );
     res.json({ ok: true, message: 'Estado del docente actualizado.', data: { docente } });
@@ -69,7 +70,8 @@ async function updateAula(req, res, next) {
 
 async function toggleAulaStatus(req, res, next) {
   try {
-    const aula = await adminDocenteService.toggleAulaStatus(req.params.aulaId, req.body.activa);
+    const body = req.body || {};
+    const aula = await adminDocenteService.toggleAulaStatus(req.params.aulaId, body.activa);
     res.json({ ok: true, message: 'Estado del aula actualizado.', data: { aula } });
   } catch (error) {
     next(error);
@@ -96,9 +98,10 @@ async function assignDocente(req, res, next) {
 
 async function toggleAsignacionStatus(req, res, next) {
   try {
+    const body = req.body || {};
     const result = await adminDocenteService.toggleAsignacionStatus(
       req.params.asignacionId,
-      req.body.activo
+      body.activo
     );
     res.json({ ok: true, message: 'Estado de asignación actualizado.', data: result });
   } catch (error) {
@@ -135,7 +138,8 @@ async function updateAlumno(req, res, next) {
 
 async function toggleAlumnoStatus(req, res, next) {
   try {
-    const alumno = await adminDocenteService.toggleAlumnoStatus(req.params.alumnoId, req.body.activo);
+    const body = req.body || {};
+    const alumno = await adminDocenteService.toggleAlumnoStatus(req.params.alumnoId, body.activo);
     res.json({ ok: true, message: 'Estado del alumno actualizado.', data: { alumno } });
   } catch (error) {
     next(error);

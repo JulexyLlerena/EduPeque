@@ -17,7 +17,11 @@ const env = {
     secret: process.env.SESSION_SECRET || '',
     maxAgeMs: Number.parseInt(process.env.SESSION_MAX_AGE_MS || '28800000', 10)
   },
-  clientOrigin: process.env.CLIENT_ORIGIN || 'http://localhost:3000'
+  clientOrigin: process.env.CLIENT_ORIGIN || 'http://localhost:3000',
+  clientOrigins: (process.env.CLIENT_ORIGIN || 'http://localhost:3000')
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean)
 };
 
 function validateEnv() {

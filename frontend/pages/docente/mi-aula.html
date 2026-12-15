@@ -80,19 +80,23 @@
             <h2 id="alumnosSectionTitle" style="font-size: 1.08rem; font-weight: 800; margin-bottom: 0;">
               Alumnos del aula
             </h2>
-            <div style="display: flex; gap: 10px; flex-wrap: wrap;">
-              <input
-                type="search"
-                id="searchAlumnoInput"
-                class="form-control"
-                style="width: 220px;"
-                placeholder="Buscar alumno..."
-              />
-              <select id="filterAlumnoSelect" class="form-control" style="width: 200px;">
-                <option value="todos">Todos los alumnos</option>
-                <option value="sin_novedades">Sin novedades</option>
-                <option value="seguimiento">Requiere seguimiento</option>
-              </select>
+            <div class="filters-row">
+              <div class="filter-field-search">
+                <input
+                  type="search"
+                  id="searchAlumnoInput"
+                  class="form-control"
+                  maxlength="100"
+                  placeholder="Buscar alumno..."
+                />
+              </div>
+              <div class="filter-field-select">
+                <select id="filterAlumnoSelect" class="form-control">
+                  <option value="todos">Todos los alumnos</option>
+                  <option value="sin_novedades">Sin novedades</option>
+                  <option value="seguimiento">Requiere seguimiento</option>
+                </select>
+              </div>
             </div>
           </div>
 

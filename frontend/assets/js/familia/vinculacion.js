@@ -6,15 +6,46 @@ const feedback = document.getElementById('vinculacionFeedback');
 
 cells.forEach((cell, idx) => {
   cell.addEventListener('input', () => {
-    cell.value = cell.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const cleaned = cell.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    cell.value = cleaned.slice(0, 1);
+    cells.forEach((c) => c.classList.remove('is-invalid'));
     if (cell.value && idx < cells.length - 1) {
       cells[idx + 1].focus();
     }
   });
 
+  cell.addEventListener('paste', (event) => {
+    event.preventDefault();
+    const pasted = (event.clipboardData || window.clipboardData)
+      .getData('text')
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, '');
+
+    if (!pasted) {
+      return;
+    }
+
+    pasted
+      .slice(0, cells.length - idx)
+      .split('')
+      .forEach((char, offset) => {
+        cells[idx + offset].value = char;
+        cells[idx + offset].classList.remove('is-invalid');
+      });
+
+    const nextIdx = Math.min(idx + pasted.length, cells.length - 1);
+    cells[nextIdx].focus();
+  });
+
   cell.addEventListener('keydown', (event) => {
     if (event.key === 'Backspace' && !cell.value && idx > 0) {
       cells[idx - 1].focus();
+    } else if (event.key === 'ArrowLeft' && idx > 0) {
+      event.preventDefault();
+      cells[idx - 1].focus();
+    } else if (event.key === 'ArrowRight' && idx < cells.length - 1) {
+      event.preventDefault();
+      cells[idx + 1].focus();
     }
   });
 });
@@ -24,8 +55,12 @@ form.addEventListener('submit', (event) => {
   hideBanner(feedback);
   const code = cells.map((c) => c.value.trim()).join('');
 
-  if (code.length < 8) {
-    cells.forEach((c) => c.classList.add('is-invalid'));
+  if (!/^[A-Z0-9]{8}$/.test(code)) {
+    cells.forEach((c) => {
+      if (!/^[A-Z0-9]$/.test(c.value.trim())) {
+        c.classList.add('is-invalid');
+      }
+    });
     showBanner(
       feedback,
       'error',

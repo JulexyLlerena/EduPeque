@@ -15,6 +15,14 @@ let cards = [];
 let flippedIndices = [];
 let matchedPairIds = new Set();
 let locked = false;
+let pendingTimeoutId = null;
+
+function clearPendingTimeout() {
+  if (pendingTimeoutId !== null) {
+    clearTimeout(pendingTimeoutId);
+    pendingTimeoutId = null;
+  }
+}
 
 function shuffle(list) {
   const copy = [...list];
@@ -81,19 +89,31 @@ function handleFlip(index) {
       renderBoard();
 
       if (matchedPairIds.size === PAIRS.length) {
-        setTimeout(() => {
+        clearPendingTimeout();
+        pendingTimeoutId = setTimeout(() => {
+          pendingTimeoutId = null;
           window.location.href = resolvePath('/pages/familia/juego-resultados.html');
         }, 500);
       }
     } else {
-      setTimeout(() => {
+      clearPendingTimeout();
+      pendingTimeoutId = setTimeout(() => {
+        pendingTimeoutId = null;
         retryModal.classList.remove('hidden');
       }, 450);
     }
   }
 }
 
+function resumeAfterRetry() {
+  flippedIndices = [];
+  locked = false;
+  retryModal.classList.add('hidden');
+  renderBoard();
+}
+
 function initGame() {
+  clearPendingTimeout();
   cards = shuffle([...PAIRS, ...PAIRS]);
   flippedIndices = [];
   matchedPairIds = new Set();
@@ -109,11 +129,12 @@ function initGame() {
   renderBoard();
 }
 
-btnSeguirJugando.addEventListener('click', () => {
-  flippedIndices = [];
-  locked = false;
-  retryModal.classList.add('hidden');
-  renderBoard();
+btnSeguirJugando.addEventListener('click', resumeAfterRetry);
+
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && !retryModal.classList.contains('hidden')) {
+    resumeAfterRetry();
+  }
 });
 
 btnReiniciarJuego.addEventListener('click', initGame);

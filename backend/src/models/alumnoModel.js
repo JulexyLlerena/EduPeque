@@ -100,7 +100,7 @@ async function findAllForAdmin() {
             TIMESTAMPDIFF(YEAR, al.fecha_nacimiento, CURDATE()) AS edad,
             al.avatar_codigo, al.activo,
             m.id AS matricula_id, m.aula_id, m.fecha_matricula, m.estado AS matricula_estado,
-            au.nombre AS aula_nombre, au.nivel AS aula_nivel
+            au.nombre AS aula_nombre, au.nivel AS aula_nivel, au.activa AS aula_activa
      FROM alumnos al
      LEFT JOIN matriculas m ON m.alumno_id = al.id AND m.estado = 'ACTIVA'
      LEFT JOIN aulas au ON au.id = m.aula_id
@@ -156,6 +156,15 @@ async function setAlumnoStatus(alumnoId, activo) {
 
 async function upsertActiveMatricula(alumnoId, aulaId) {
   return withTransaction(async (connection) => {
+    const [activeRows] = await connection.query(
+      "SELECT id, aula_id FROM matriculas WHERE alumno_id = ? AND estado = 'ACTIVA' LIMIT 1",
+      [alumnoId]
+    );
+
+    if (activeRows.length > 0 && Number(activeRows[0].aula_id) === Number(aulaId)) {
+      return activeRows[0].id;
+    }
+
     await connection.query(
       "UPDATE matriculas SET estado = 'FINALIZADA' WHERE alumno_id = ? AND estado = 'ACTIVA'",
       [alumnoId]
@@ -171,6 +180,15 @@ async function upsertActiveMatricula(alumnoId, aulaId) {
   });
 }
 
+async function closeActiveMatricula(alumnoId) {
+  const pool = getPool();
+  const [res] = await pool.query(
+    "UPDATE matriculas SET estado = 'FINALIZADA' WHERE alumno_id = ? AND estado = 'ACTIVA'",
+    [alumnoId]
+  );
+  return res.affectedRows > 0;
+}
+
 module.exports = {
   findByIdWithAula,
   isAlumnoInDocenteAulas,
@@ -179,5 +197,6 @@ module.exports = {
   createAlumnoWithMatricula,
   updateAlumno,
   setAlumnoStatus,
-  upsertActiveMatricula
+  upsertActiveMatricula,
+  closeActiveMatricula
 };

@@ -55,11 +55,11 @@
 
         <!-- Selector y tarjeta del alumno (Pág. 4) -->
         <div class="student-banner">
-          <div style="display: flex; align-items: center; gap: 14px; flex-wrap: wrap;">
+          <div class="student-banner-main">
             <img id="studentAvatar" src="/assets/img/avatar-menta.svg" alt="Avatar" class="avatar-circle" />
-            <div>
+            <div class="student-select-wrap">
               <label for="alumnoSelect" class="form-label" style="margin-bottom: 4px;">Alumno</label>
-              <select id="alumnoSelect" class="form-control" style="min-width: 260px;"></select>
+              <select id="alumnoSelect" class="form-control"></select>
             </div>
             <div id="studentMeta" class="text-secondary" style="font-size: 0.88rem;"></div>
           </div>
@@ -85,18 +85,18 @@
         <!-- Barra de filtros y tabla de historial -->
         <section class="card">
           <div style="display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 18px;">
-            <div style="display: flex; gap: 12px; flex-wrap: wrap;">
-              <div>
+            <div class="filters-row" style="flex: 1 1 auto;">
+              <div class="filter-field-select">
                 <label for="fechaInicioInput" class="form-label">Desde</label>
                 <input type="date" id="fechaInicioInput" class="form-control" />
               </div>
-              <div>
+              <div class="filter-field-select">
                 <label for="fechaFinInput" class="form-label">Hasta</label>
                 <input type="date" id="fechaFinInput" class="form-control" />
               </div>
-              <div>
+              <div class="filter-field-select">
                 <label for="categoriaFilterSelect" class="form-label">Categoría</label>
-                <select id="categoriaFilterSelect" class="form-control" style="min-width: 190px;">
+                <select id="categoriaFilterSelect" class="form-control">
                   <option value="">Todas las categorías</option>
                 </select>
               </div>

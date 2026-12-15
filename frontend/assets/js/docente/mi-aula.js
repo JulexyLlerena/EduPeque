@@ -143,6 +143,7 @@ function renderAlumnos(alumnosData, aulaActiva) {
     img.className = 'avatar-circle';
 
     const info = document.createElement('div');
+    info.className = 'student-card-info';
     const nameEl = document.createElement('div');
     nameEl.style.fontWeight = '800';
     nameEl.textContent = `${alumno.nombres} ${alumno.apellidos}`;
@@ -260,6 +261,18 @@ filterAlumnoSelect.addEventListener('change', () => {
   state.page = 1;
   loadPanel();
 });
+
+const ayudaLink = document.getElementById('ayudaLink');
+if (ayudaLink) {
+  ayudaLink.addEventListener('click', (event) => {
+    event.preventDefault();
+    showBanner(
+      panelAlert,
+      'info',
+      'Guía rápida: selecciona un aula en "Mis aulas", filtra o busca a un alumno y usa "Ver historial →" o "+ Registrar conducta" para registrar su seguimiento.'
+    );
+  });
+}
 
 (async () => {
   const user = await requireDocenteSession();

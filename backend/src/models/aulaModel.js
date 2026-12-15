@@ -4,16 +4,19 @@ async function findAllForAdmin() {
   const pool = getPool();
   const [rows] = await pool.query(
     `SELECT a.id, a.nombre, a.nivel, a.periodo_lectivo, a.capacidad, a.activa,
-            COUNT(DISTINCT CASE WHEN m.estado = 'ACTIVA' THEN m.alumno_id END) AS total_alumnos,
+            COUNT(DISTINCT CASE WHEN m.estado = 'ACTIVA' AND al.activo = TRUE THEN m.alumno_id END) AS total_alumnos,
             GROUP_CONCAT(
               DISTINCT CASE WHEN ad.activo = TRUE
                 THEN CONCAT(u.nombres, ' ', u.apellidos)
               END
-              ORDER BY u.apellidos ASC
+              ORDER BY CASE WHEN ad.activo = TRUE
+                THEN CONCAT(u.nombres, ' ', u.apellidos)
+              END ASC
               SEPARATOR ', '
             ) AS docentes_asignados
      FROM aulas a
      LEFT JOIN matriculas m ON m.aula_id = a.id
+     LEFT JOIN alumnos al ON al.id = m.alumno_id
      LEFT JOIN asignaciones_docente ad ON ad.aula_id = a.id
      LEFT JOIN docentes d ON d.id = ad.docente_id AND d.activo = TRUE
      LEFT JOIN usuarios u ON u.id = d.usuario_id
@@ -21,6 +24,24 @@ async function findAllForAdmin() {
      ORDER BY a.activa DESC, a.periodo_lectivo DESC, a.nombre ASC`
   );
   return rows;
+}
+
+async function countActiveAlumnos(aulaId, excludeAlumnoId = null) {
+  const pool = getPool();
+  const params = [aulaId];
+  let excludeSql = '';
+  if (excludeAlumnoId) {
+    excludeSql = ' AND m.alumno_id <> ?';
+    params.push(excludeAlumnoId);
+  }
+  const [rows] = await pool.query(
+    `SELECT COUNT(DISTINCT m.alumno_id) AS total
+     FROM matriculas m
+     INNER JOIN alumnos al ON al.id = m.alumno_id
+     WHERE m.aula_id = ? AND m.estado = 'ACTIVA' AND al.activo = TRUE${excludeSql}`,
+    params
+  );
+  return Number(rows[0]?.total || 0);
 }
 
 async function findAssignedToDocente(docenteId) {
@@ -131,6 +152,7 @@ async function setAsignacionStatus(asignacionId, activo) {
 
 module.exports = {
   findAllForAdmin,
+  countActiveAlumnos,
   findAssignedToDocente,
   findById,
   isDocenteAssignedToAula,

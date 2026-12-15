@@ -5,8 +5,7 @@ const cors = require('cors');
 const { env } = require('./config/env');
 const { createSessionMiddleware } = require('./config/session');
 const { testConnection } = require('./config/database');
-const authRoutes = require('./routes/authRoutes');
-const docenteRoutes = require('./routes/docenteRoutes');
+const apiRoutes = require('./routes');
 const { notFoundHandler, errorHandler } = require('./middleware/errorHandler');
 
 function createApp() {
@@ -18,15 +17,14 @@ function createApp() {
   }
 
   // Configuración de CORS para permitir peticiones desde el frontend local o remoto (GitHub Pages)
-  const allowedOrigins = [
-    'http://localhost:3000',
-    'http://127.0.0.1:3000',
-    'https://julexyllerena.github.io'
-  ];
-
-  if (env.clientOrigin && !allowedOrigins.includes(env.clientOrigin)) {
-    allowedOrigins.push(env.clientOrigin);
-  }
+  const allowedOrigins = Array.from(
+    new Set([
+      'http://localhost:3000',
+      'http://127.0.0.1:3000',
+      'https://julexyllerena.github.io',
+      ...(env.clientOrigins || [])
+    ])
+  );
 
   app.use(
     cors({
@@ -68,8 +66,7 @@ function createApp() {
     }
   });
 
-  app.use('/api/auth', authRoutes);
-  app.use('/api/docente', docenteRoutes);
+  app.use('/api', apiRoutes);
 
   const frontendDir = path.resolve(__dirname, '../../frontend');
   app.use(express.static(frontendDir));

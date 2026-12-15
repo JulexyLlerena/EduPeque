@@ -5,7 +5,9 @@ const codigoInvitacionModel = require('../models/codigoInvitacionModel');
 const { AppError } = require('../utils/errors');
 const { generateInvitationCode } = require('../utils/codeGenerator');
 const {
+  isPlainObject,
   parsePositiveInt,
+  parseStrictBoolean,
   normalizeText,
   isValidDateString,
   isValidInvitationCode
@@ -67,13 +69,13 @@ async function getPanelData(user, query = {}) {
     aulaActiva = found;
   }
 
-  const search = normalizeText(query.search || '');
+  const search = normalizeText(query.search || '').slice(0, 100);
   const allowedFilters = ['todos', 'seguimiento', 'sin_novedades'];
   const filtro = allowedFilters.includes(query.filtro) ? query.filtro : 'todos';
-  const page = Math.min(parsePositiveInt(query.page) || 1, 100);
+  let page = Math.min(parsePositiveInt(query.page) || 1, 100);
   const pageSize = 6;
 
-  const [kpis, alumnosResult] = await Promise.all([
+  const [kpis, initialAlumnosResult] = await Promise.all([
     conductaModel.getAulaKpis(aulaActiva.id),
     alumnoModel.findAlumnosByAula({
       aulaId: aulaActiva.id,
@@ -83,8 +85,19 @@ async function getPanelData(user, query = {}) {
       pageSize
     })
   ]);
+  let alumnosResult = initialAlumnosResult;
 
   const totalPages = Math.max(1, Math.ceil(alumnosResult.total / pageSize));
+  if (page > totalPages && alumnosResult.total > 0) {
+    page = totalPages;
+    alumnosResult = await alumnoModel.findAlumnosByAula({
+      aulaId: aulaActiva.id,
+      search,
+      filtro,
+      page,
+      pageSize
+    });
+  }
 
   return {
     aulas,
@@ -140,20 +153,22 @@ async function listAlumnosDisponibles(user, aulaIdParam) {
 }
 
 async function crearRegistroConducta(user, payload) {
-  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+  if (!isPlainObject(payload)) {
     throw new AppError(400, 'Los datos del registro no son válidos.');
   }
   const alumnoId = parsePositiveInt(payload.alumnoId);
   const categoriaId = parsePositiveInt(payload.categoriaId);
   const puntaje = Number(payload.puntaje);
   const observacion = normalizeText(payload.observacion);
-  const requiereSeguimientoDece = payload.requiereSeguimientoDece ?? false;
-  if (typeof requiereSeguimientoDece !== 'boolean') {
+  const requiereSeguimientoRaw =
+    payload.requiereSeguimientoDece === undefined ? false : parseStrictBoolean(payload.requiereSeguimientoDece);
+  if (requiereSeguimientoRaw === null) {
     throw new AppError(
       400,
       'El indicador de seguimiento DECE debe ser booleano.'
     );
   }
+  const requiereSeguimientoDece = requiereSeguimientoRaw;
 
   if (!alumnoId) {
     throw new AppError(400, 'Debes seleccionar un alumno válido.');
@@ -227,19 +242,28 @@ async function getHistorialAlumno(user, alumnoIdParam, query = {}) {
   const alumno = await ensureDocenteCanAccessAlumno(user, alumnoId);
   const filters = parseHistorialFilters(query);
 
-  const historial = await conductaModel.getHistorialAlumno({
+  let historial = await conductaModel.getHistorialAlumno({
     alumnoId,
     ...filters
   });
 
   const totalPages = Math.max(1, Math.ceil(historial.kpis.registrosTotales / filters.pageSize));
+  let safePage = filters.page;
+  if (safePage > totalPages && historial.kpis.registrosTotales > 0) {
+    safePage = totalPages;
+    historial = await conductaModel.getHistorialAlumno({
+      alumnoId,
+      ...filters,
+      page: safePage
+    });
+  }
 
   return {
     alumno,
     kpis: historial.kpis,
     registros: {
       total: historial.kpis.registrosTotales,
-      page: filters.page,
+      page: safePage,
       pageSize: filters.pageSize,
       totalPages,
       items: historial.items
@@ -248,14 +272,18 @@ async function getHistorialAlumno(user, alumnoIdParam, query = {}) {
 }
 
 async function generarCodigoVinculacion(user, payload) {
+  if (!isPlainObject(payload)) {
+    throw new AppError(400, 'Los datos para generar el código no son válidos.');
+  }
   const alumnoId = parsePositiveInt(payload.alumnoId);
-  const diasVigenciaRaw = payload.diasVigencia === undefined ? 7 : Number(payload.diasVigencia);
+  const diasVigenciaRaw =
+    payload.diasVigencia === undefined ? 7 : parsePositiveInt(payload.diasVigencia);
 
   if (!alumnoId) {
     throw new AppError(400, 'Debes seleccionar un alumno válido.');
   }
-  if (!Number.isInteger(diasVigenciaRaw) || diasVigenciaRaw < 1 || diasVigenciaRaw > 90) {
-    throw new AppError(400, 'La vigencia debe estar entre 1 y 90 días.');
+  if (!diasVigenciaRaw || diasVigenciaRaw < 1 || diasVigenciaRaw > 90) {
+    throw new AppError(400, 'La vigencia debe ser un número entero entre 1 y 90 días.');
   }
 
   const alumno = await ensureDocenteCanAccessAlumno(user, alumnoId);

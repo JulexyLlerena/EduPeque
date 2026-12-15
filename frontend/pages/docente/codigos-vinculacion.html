@@ -52,11 +52,11 @@
 
         <div id="codigosAlert" class="alert hidden"></div>
 
-        <div class="two-col-grid" style="grid-template-columns: 1fr 1.6fr;">
+        <div class="two-col-grid-aside-left">
           <!-- Generador de código -->
           <section class="card">
             <h2 style="font-size: 1.08rem; font-weight: 800; margin-bottom: 14px;">Generar nuevo código</h2>
-            <form id="generarCodigoForm">
+            <form id="generarCodigoForm" novalidate>
               <div class="form-group">
                 <label for="alumnoCodigoSelect" class="form-label">Alumno *</label>
                 <select id="alumnoCodigoSelect" class="form-control"></select>
@@ -72,7 +72,7 @@
                   value="7"
                 />
               </div>
-              <button type="submit" class="btn btn-primary btn-block">Generar código de 8 caracteres</button>
+              <button type="submit" id="btnGenerarCodigo" class="btn btn-primary btn-block">Generar código de 8 caracteres</button>
             </form>
 
             <hr style="border: none; border-top: 1px solid var(--color-border); margin: 22px 0;" />
@@ -80,7 +80,7 @@
             <h3 style="font-size: 0.98rem; font-weight: 800; margin-bottom: 10px;">
               Verificar validez de un código
             </h3>
-            <form id="validarCodigoForm" style="display: flex; gap: 8px;">
+            <form id="validarCodigoForm" class="inline-input-group" novalidate>
               <input
                 type="text"
                 id="validarCodigoInput"
@@ -89,7 +89,7 @@
                 placeholder="Ej. EDU8K2P4"
                 style="text-transform: uppercase;"
               />
-              <button type="submit" class="btn btn-lavender btn-sm">Verificar</button>
+              <button type="submit" id="btnValidarCodigo" class="btn btn-lavender btn-sm">Verificar</button>
             </form>
             <div id="validacionResultado" class="alert hidden" style="margin-top: 12px;"></div>
           </section>

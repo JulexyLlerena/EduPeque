@@ -53,7 +53,7 @@
         <div id="adminAlert" class="alert hidden"></div>
 
         <!-- Selector de pestañas -->
-        <div class="segmented-tabs" style="grid-template-columns: repeat(4, 1fr); max-width: 720px;">
+        <div class="segmented-tabs segmented-tabs-4">
           <button type="button" class="segmented-tab active" data-tab="aulas">Aulas</button>
           <button type="button" class="segmented-tab" data-tab="docentes">Docentes</button>
           <button type="button" class="segmented-tab" data-tab="asignaciones">Asignaciones</button>
@@ -61,31 +61,31 @@
         </div>
 
         <!-- TAB 1: AULAS -->
-        <section id="tab-aulas" class="two-col-grid" style="grid-template-columns: 1fr 1.6fr;">
+        <section id="tab-aulas" class="two-col-grid-aside-left">
           <div class="card">
             <h2 id="aulaFormTitle" style="font-size: 1.05rem; font-weight: 800; margin-bottom: 14px;">
               Registrar nueva aula
             </h2>
-            <form id="aulaForm">
+            <form id="aulaForm" novalidate>
               <input type="hidden" id="aulaEditId" />
               <div class="form-group">
                 <label for="aulaNombre" class="form-label">Nombre del aula *</label>
-                <input type="text" id="aulaNombre" class="form-control" placeholder="Ej. Aula Girasoles" required />
+                <input type="text" id="aulaNombre" class="form-control" maxlength="80" placeholder="Ej. Aula Girasoles" />
               </div>
               <div class="form-group">
                 <label for="aulaNivel" class="form-label">Nivel *</label>
-                <input type="text" id="aulaNivel" class="form-control" placeholder="Ej. Inicial 2" required />
+                <input type="text" id="aulaNivel" class="form-control" maxlength="50" placeholder="Ej. Inicial 2" />
               </div>
               <div class="form-group">
                 <label for="aulaPeriodo" class="form-label">Periodo lectivo *</label>
-                <input type="text" id="aulaPeriodo" class="form-control" placeholder="Ej. 2026" required />
+                <input type="text" id="aulaPeriodo" class="form-control" maxlength="30" placeholder="Ej. 2026" />
               </div>
               <div class="form-group">
                 <label for="aulaCapacidad" class="form-label">Capacidad (opcional)</label>
-                <input type="number" id="aulaCapacidad" class="form-control" min="1" max="100" />
+                <input type="number" id="aulaCapacidad" class="form-control" min="1" max="500" />
               </div>
-              <div style="display: flex; gap: 8px;">
-                <button type="submit" class="btn btn-primary" style="flex: 1;">Guardar aula</button>
+              <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                <button type="submit" id="btnGuardarAula" class="btn btn-primary" style="flex: 1;">Guardar aula</button>
                 <button type="button" id="btnCancelAula" class="btn btn-secondary hidden">Cancelar</button>
               </div>
             </form>
@@ -97,32 +97,32 @@
         </section>
 
         <!-- TAB 2: DOCENTES -->
-        <section id="tab-docentes" class="two-col-grid hidden" style="grid-template-columns: 1fr 1.6fr;">
+        <section id="tab-docentes" class="two-col-grid-aside-left hidden">
           <div class="card">
             <h2 id="docenteFormTitle" style="font-size: 1.05rem; font-weight: 800; margin-bottom: 14px;">
               Registrar docente
             </h2>
-            <form id="docenteForm">
+            <form id="docenteForm" novalidate>
               <input type="hidden" id="docenteEditId" />
               <div class="form-group">
                 <label for="docenteNombres" class="form-label">Nombres *</label>
-                <input type="text" id="docenteNombres" class="form-control" required />
+                <input type="text" id="docenteNombres" class="form-control" maxlength="100" />
               </div>
               <div class="form-group">
                 <label for="docenteApellidos" class="form-label">Apellidos *</label>
-                <input type="text" id="docenteApellidos" class="form-control" required />
+                <input type="text" id="docenteApellidos" class="form-control" maxlength="100" />
               </div>
               <div class="form-group" id="docenteCorreoGroup">
                 <label for="docenteCorreo" class="form-label">Correo electrónico *</label>
-                <input type="email" id="docenteCorreo" class="form-control" required />
+                <input type="email" id="docenteCorreo" class="form-control" maxlength="150" />
               </div>
               <div class="form-group" id="docentePasswordGroup">
                 <label for="docentePassword" class="form-label">Contraseña inicial *</label>
-                <input type="password" id="docentePassword" class="form-control" minlength="8" />
+                <input type="password" id="docentePassword" class="form-control" minlength="8" maxlength="72" />
               </div>
               <div class="form-group">
                 <label for="docenteEspecialidad" class="form-label">Especialidad</label>
-                <input type="text" id="docenteEspecialidad" class="form-control" placeholder="Ej. Educación Inicial" />
+                <input type="text" id="docenteEspecialidad" class="form-control" maxlength="100" placeholder="Ej. Educación Inicial" />
               </div>
               <div class="form-group" id="docenteAdminGroup">
                 <label style="display: inline-flex; align-items: center; gap: 8px; cursor: pointer;">
@@ -130,8 +130,8 @@
                   <span>Conceder permisos de docente administrador</span>
                 </label>
               </div>
-              <div style="display: flex; gap: 8px;">
-                <button type="submit" class="btn btn-primary" style="flex: 1;">Guardar docente</button>
+              <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                <button type="submit" id="btnGuardarDocente" class="btn btn-primary" style="flex: 1;">Guardar docente</button>
                 <button type="button" id="btnCancelDocente" class="btn btn-secondary hidden">Cancelar</button>
               </div>
             </form>
@@ -143,10 +143,10 @@
         </section>
 
         <!-- TAB 3: ASIGNACIONES -->
-        <section id="tab-asignaciones" class="two-col-grid hidden" style="grid-template-columns: 1fr 1.6fr;">
+        <section id="tab-asignaciones" class="two-col-grid-aside-left hidden">
           <div class="card">
             <h2 style="font-size: 1.05rem; font-weight: 800; margin-bottom: 14px;">Asignar docente a aula</h2>
-            <form id="asignacionForm">
+            <form id="asignacionForm" novalidate>
               <div class="form-group">
                 <label for="asigDocenteSelect" class="form-label">Docente *</label>
                 <select id="asigDocenteSelect" class="form-control"></select>
@@ -161,7 +161,7 @@
                   <span>Docente titular del aula</span>
                 </label>
               </div>
-              <button type="submit" class="btn btn-primary btn-block">Asignar docente</button>
+              <button type="submit" id="btnGuardarAsignacion" class="btn btn-primary btn-block">Asignar docente</button>
             </form>
           </div>
           <div class="card">
@@ -171,24 +171,24 @@
         </section>
 
         <!-- TAB 4: ALUMNOS Y MATRÍCULAS -->
-        <section id="tab-alumnos" class="two-col-grid hidden" style="grid-template-columns: 1fr 1.6fr;">
+        <section id="tab-alumnos" class="two-col-grid-aside-left hidden">
           <div class="card">
             <h2 id="alumnoFormTitle" style="font-size: 1.05rem; font-weight: 800; margin-bottom: 14px;">
               Registrar alumno
             </h2>
-            <form id="alumnoForm">
+            <form id="alumnoForm" novalidate>
               <input type="hidden" id="alumnoEditId" />
               <div class="form-group">
                 <label for="alumnoNombres" class="form-label">Nombres *</label>
-                <input type="text" id="alumnoNombres" class="form-control" required />
+                <input type="text" id="alumnoNombres" class="form-control" maxlength="100" />
               </div>
               <div class="form-group">
                 <label for="alumnoApellidos" class="form-label">Apellidos *</label>
-                <input type="text" id="alumnoApellidos" class="form-control" required />
+                <input type="text" id="alumnoApellidos" class="form-control" maxlength="100" />
               </div>
               <div class="form-group">
                 <label for="alumnoNacimiento" class="form-label">Fecha de nacimiento *</label>
-                <input type="date" id="alumnoNacimiento" class="form-control" required />
+                <input type="date" id="alumnoNacimiento" class="form-control" />
               </div>
               <div class="form-group">
                 <label for="alumnoAvatar" class="form-label">Avatar inicial</label>
@@ -206,8 +206,8 @@
                 <label for="alumnoAulaSelect" class="form-label">Matricular en aula</label>
                 <select id="alumnoAulaSelect" class="form-control"></select>
               </div>
-              <div style="display: flex; gap: 8px;">
-                <button type="submit" class="btn btn-primary" style="flex: 1;">Guardar alumno</button>
+              <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                <button type="submit" id="btnGuardarAlumno" class="btn btn-primary" style="flex: 1;">Guardar alumno</button>
                 <button type="button" id="btnCancelAlumno" class="btn btn-secondary hidden">Cancelar</button>
               </div>
             </form>

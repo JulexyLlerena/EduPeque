@@ -18,6 +18,7 @@ const prototypeNotice = document.getElementById('prototypeNotice');
 const prototypeNoticeText = document.getElementById('prototypeNoticeText');
 const prototypePreviewLink = document.getElementById('prototypePreviewLink');
 const forgotPasswordLink = document.getElementById('forgotPasswordLink');
+const btnIngresar = document.getElementById('btnIngresar');
 
 function updatePrototypeNotice() {
   if (selectedRole === 'REPRESENTANTE') {
@@ -49,6 +50,10 @@ tabs.forEach((tab) => {
     tab.classList.add('active');
     selectedRole = tab.dataset.role || 'DOCENTE';
     hideBanner(loginAlert);
+    correoInput.classList.remove('is-invalid');
+    correoError.classList.add('hidden');
+    passwordInput.classList.remove('is-invalid');
+    passwordError.classList.add('hidden');
     updatePrototypeNotice();
   });
 });
@@ -58,7 +63,7 @@ function validateLoginInputs() {
   const email = correoInput.value.trim();
   const password = passwordInput.value;
 
-  if (!EMAIL_REGEX.test(email)) {
+  if (!email || email.length > 150 || !EMAIL_REGEX.test(email)) {
     correoInput.classList.add('is-invalid');
     correoError.classList.remove('hidden');
     valid = false;
@@ -80,7 +85,8 @@ function validateLoginInputs() {
 }
 
 correoInput.addEventListener('input', () => {
-  if (EMAIL_REGEX.test(correoInput.value.trim())) {
+  const email = correoInput.value.trim();
+  if (email.length <= 150 && EMAIL_REGEX.test(email)) {
     correoInput.classList.remove('is-invalid');
     correoError.classList.add('hidden');
   }
@@ -110,6 +116,10 @@ loginForm.addEventListener('submit', async (event) => {
     return;
   }
 
+  if (btnIngresar) {
+    btnIngresar.disabled = true;
+  }
+
   try {
     await apiRequest('/api/auth/login', {
       method: 'POST',
@@ -126,6 +136,10 @@ loginForm.addEventListener('submit', async (event) => {
     }
   } catch (error) {
     showBanner(loginAlert, 'error', error.message);
+  } finally {
+    if (btnIngresar) {
+      btnIngresar.disabled = false;
+    }
   }
 });
 

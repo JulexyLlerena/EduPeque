@@ -31,6 +31,7 @@ const observacionError = document.getElementById('observacionError');
 const charCounter = document.getElementById('charCounter');
 const deceCheckbox = document.getElementById('deceCheckbox');
 const conductaForm = document.getElementById('conductaForm');
+const btnGuardarConducta = document.getElementById('btnGuardarConducta');
 
 function updateStudentBanner() {
   const alumnoId = Number(alumnoSelect.value);
@@ -79,8 +80,11 @@ puntajeButtons.forEach((btn) => {
 });
 
 observacionInput.addEventListener('input', () => {
-  charCounter.textContent = `${observacionInput.value.length} / 500 caracteres`;
-  if (observacionInput.value.trim().length >= 5) {
+  const len = observacionInput.value.length;
+  const trimmedLen = observacionInput.value.trim().length;
+  charCounter.textContent = `${len} / 500 caracteres`;
+  if (trimmedLen >= 5 && trimmedLen <= 500) {
+    observacionInput.classList.remove('is-invalid');
     observacionError.classList.add('hidden');
   }
 });
@@ -106,11 +110,19 @@ conductaForm.addEventListener('submit', async (event) => {
     valid = false;
   }
   if (observacion.length < 5 || observacion.length > 500) {
+    observacionInput.classList.add('is-invalid');
     observacionError.classList.remove('hidden');
     valid = false;
+  } else {
+    observacionInput.classList.remove('is-invalid');
+    observacionError.classList.add('hidden');
   }
   if (!valid) {
     return;
+  }
+
+  if (btnGuardarConducta) {
+    btnGuardarConducta.disabled = true;
   }
 
   try {
@@ -128,6 +140,9 @@ conductaForm.addEventListener('submit', async (event) => {
     window.location.href = resolvePath(`/pages/docente/historial-alumnos.html?alumnoId=${encodeURIComponent(alumnoId)}`);
   } catch (error) {
     showBanner(conductaAlert, 'error', error.message);
+    if (btnGuardarConducta) {
+      btnGuardarConducta.disabled = false;
+    }
   }
 });
 

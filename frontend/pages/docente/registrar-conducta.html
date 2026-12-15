@@ -52,11 +52,11 @@
 
         <!-- Selector de alumno + tarjeta de contexto (Pág. 3) -->
         <div class="student-banner">
-          <div style="display: flex; align-items: center; gap: 14px; flex-wrap: wrap;">
+          <div class="student-banner-main">
             <img id="studentAvatar" src="/assets/img/avatar-menta.svg" alt="Avatar alumno" class="avatar-circle" />
-            <div>
+            <div class="student-select-wrap">
               <label for="alumnoSelect" class="form-label" style="margin-bottom: 4px;">Alumno seleccionado</label>
-              <select id="alumnoSelect" class="form-control" style="min-width: 260px;"></select>
+              <select id="alumnoSelect" class="form-control"></select>
             </div>
             <div id="studentMetaText" class="text-secondary" style="font-size: 0.88rem;"></div>
           </div>
@@ -116,7 +116,7 @@
                 <span>Marcar para seguimiento del DECE</span>
               </label>
 
-              <div style="display: grid; grid-template-columns: 1fr 1.6fr; gap: 12px;">
+              <div class="form-actions-row">
                 <a href="/pages/docente/mi-aula.html" class="btn btn-secondary">Cancelar</a>
                 <button type="submit" id="btnGuardarConducta" class="btn btn-primary">Guardar registro</button>
               </div>

@@ -15,6 +15,8 @@ const validarCodigoForm = document.getElementById('validarCodigoForm');
 const validarCodigoInput = document.getElementById('validarCodigoInput');
 const validacionResultado = document.getElementById('validacionResultado');
 const codigosTableContainer = document.getElementById('codigosTableContainer');
+const btnGenerarCodigo = document.getElementById('btnGenerarCodigo');
+const btnValidarCodigo = document.getElementById('btnValidarCodigo');
 
 function getBadgeClass(estado) {
   if (estado === 'ACTIVO') {
@@ -126,16 +128,44 @@ async function loadCodigos() {
   }
 }
 
+diasVigenciaInput.addEventListener('input', () => {
+  const days = Number(diasVigenciaInput.value);
+  if (Number.isInteger(days) && days >= 1 && days <= 90) {
+    diasVigenciaInput.classList.remove('is-invalid');
+  }
+});
+
+validarCodigoInput.addEventListener('input', () => {
+  validarCodigoInput.value = validarCodigoInput.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+  if (/^[A-Z0-9]{8}$/.test(validarCodigoInput.value)) {
+    validarCodigoInput.classList.remove('is-invalid');
+  }
+});
+
 generarCodigoForm.addEventListener('submit', async (event) => {
   event.preventDefault();
   hideBanner(codigosAlert);
 
   const alumnoId = Number(alumnoCodigoSelect.value);
-  const diasVigencia = Number(diasVigenciaInput.value);
+  const diasVigenciaRaw = diasVigenciaInput.value.trim();
+  const diasVigencia = Number(diasVigenciaRaw);
 
   if (!alumnoId) {
+    alumnoCodigoSelect.classList.add('is-invalid');
     showBanner(codigosAlert, 'warning', 'No hay alumnos disponibles para generar códigos.');
     return;
+  }
+  alumnoCodigoSelect.classList.remove('is-invalid');
+
+  if (!diasVigenciaRaw || !Number.isInteger(diasVigencia) || diasVigencia < 1 || diasVigencia > 90) {
+    diasVigenciaInput.classList.add('is-invalid');
+    showBanner(codigosAlert, 'error', 'La vigencia debe ser un número entero entre 1 y 90 días.');
+    return;
+  }
+  diasVigenciaInput.classList.remove('is-invalid');
+
+  if (btnGenerarCodigo) {
+    btnGenerarCodigo.disabled = true;
   }
 
   try {
@@ -151,6 +181,10 @@ generarCodigoForm.addEventListener('submit', async (event) => {
     await loadCodigos();
   } catch (error) {
     showBanner(codigosAlert, 'error', error.message);
+  } finally {
+    if (btnGenerarCodigo) {
+      btnGenerarCodigo.disabled = false;
+    }
   }
 });
 
@@ -160,8 +194,14 @@ validarCodigoForm.addEventListener('submit', async (event) => {
 
   const codigo = validarCodigoInput.value.trim().toUpperCase();
   if (!/^[A-Z0-9]{8}$/.test(codigo)) {
-    showBanner(validacionResultado, 'error', 'Ingresa un código de exactamente 8 caracteres.');
+    validarCodigoInput.classList.add('is-invalid');
+    showBanner(validacionResultado, 'error', 'Ingresa un código de exactamente 8 caracteres alfanuméricos.');
     return;
+  }
+  validarCodigoInput.classList.remove('is-invalid');
+
+  if (btnValidarCodigo) {
+    btnValidarCodigo.disabled = true;
   }
 
   try {
@@ -173,6 +213,10 @@ validarCodigoForm.addEventListener('submit', async (event) => {
     );
   } catch (error) {
     showBanner(validacionResultado, 'error', error.message);
+  } finally {
+    if (btnValidarCodigo) {
+      btnValidarCodigo.disabled = false;
+    }
   }
 });
 
