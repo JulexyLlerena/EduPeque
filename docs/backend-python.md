@@ -156,6 +156,18 @@ Objetos incorporados:
 
 ## 7. Pruebas automatizadas y calidad de código
 
+El directorio `backend_py/tests/` cubre pruebas unitarias, integración real con PostgreSQL 17, concurrencia, seguridad y regresión de contratos del frontend:
+
+- `tests/test_core_foundation.py`: configuración `.env`, `/api/health`, archivos estáticos y manejo uniforme de errores.
+- `tests/test_unit_and_express_compat.py`: validadores, Pydantic estricto, compatibilidad de firma de cookies con `express-session`/`cookie-signature`, rate limiting, límite de cuerpo JSON (`256 KB`) y máquina de estados DECE con mocks.
+- `tests/test_auth_and_security.py`: login/logout/`/api/auth/me`, protección contra enumeración temporal, bloqueo de perfiles inactivos, CSRF (`Origin`) y fuerza bruta (`429`).
+- `tests/test_docente_and_admin.py`: ciclo completo Docente y Administración Docente, bloqueo IDOR entre aulas y control de capacidad vía `sp_matricular_alumno_seguro`.
+- `tests/test_dece_and_reports.py`: panel DECE, transiciones de estado, trigger automático al registrar observación y reportes consolidados por cursor (`fn_consolidado_dece_por_aula`).
+- `tests/test_familia_and_infantil.py`: validación/canje de códigos, aislamiento de `observaciones_dece` y endpoints infantiles (avatar, misiones, juegos).
+- `tests/test_postgres_objects_unit.py`: verificación directa de `fn_calcular_edad_alumno`, `fn_expirar_codigos_vencidos`, triggers y restricciones `CHECK`/`UNIQUE`.
+- `tests/test_security_and_concurrency.py`: payloads SQLi, validaciones estrictas y concurrencia real (matrícula al límite, derivación DECE simultánea y canje simultáneo de código único).
+- `tests/test_frontend_contract_regression.py`: verificación de las 14 páginas HTML y de los campos JSON esperados por los scripts de `frontend/assets/js/`.
+
 ```powershell
 cd backend_py
 .\.venv\Scripts\python.exe -m pytest
@@ -164,7 +176,15 @@ cd backend_py
 
 ---
 
-## 8. Flujo Git del equipo
+## 8. Evaluación de reemplazo de Node.js y compatibilidad de sesiones
+
+- **Compatibilidad de sesiones Express ↔ FastAPI:** Ambos backends persisten sesiones en la tabla `sessions` (`sid`, `sess JSON`, `expire TIMESTAMPTZ(6)`), firman la cookie `edupeque.sid` con el mismo formato `s:<sid>.<HMAC-SHA256-Base64-sin-padding>` sobre `SESSION_SECRET` y verifican contraseñas con hashes `bcrypt` compatibles (`$2b$12$...`).
+- **Paridad funcional y mejoras:** `backend_py/` conserva el 100 % de las rutas activas de `backend/` (`/api/health`, `/api/auth/*`, `/api/docente/*`, `/api/docente/admin/*`), incorpora el montaje completo de `/api/dece/*`, agrega `/api/familia/*` y `/api/infantil/*`, corrige enumeración temporal en login, agrega validación CSRF por `Origin`/`Referer`, límite de payload JSON de `256 KB` y respalda las operaciones concurrentes con índices únicos parciales y procedimientos almacenados en PostgreSQL 17.
+- **Criterio de transición:** `backend/` (Node.js) permanece intacto como respaldo operativo mientras el equipo realiza pruebas manuales de aceptación en el navegador sobre `backend_py/` (`http://localhost:3000`). Solo tras completar dicha aceptación en entorno local/staging se recomienda retirar el arranque Node.js.
+
+---
+
+## 9. Flujo Git del equipo
 
 ```bash
 git checkout backend-python

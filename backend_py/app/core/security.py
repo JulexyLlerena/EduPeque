@@ -5,7 +5,7 @@ import json
 import secrets
 from datetime import UTC, datetime, timedelta
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 
 import bcrypt
 from fastapi import Request, Response
@@ -20,6 +20,7 @@ DUMMY_BCRYPT_HASH = bcrypt.hashpw(
     b"edupeque_dummy_constant_time_check", bcrypt.gensalt(rounds=12)
 ).decode("utf-8")
 MUTATING_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
+MAX_JSON_BODY_BYTES = 262_144
 
 
 def verify_password(plain_password: str, password_hash: str) -> bool:
@@ -48,14 +49,19 @@ def _sign_sid(sid: str, secret: str) -> str:
 
 
 def unsign_sid(cookie_value: str | None, secret: str) -> str | None:
-    if not cookie_value or not cookie_value.startswith("s:") or "." not in cookie_value:
+    if not cookie_value:
         return None
-    raw = cookie_value[2:]
-    sid, _, provided_sig = raw.partition(".")
-    if not sid or not provided_sig:
+    cleaned = unquote(cookie_value.strip())
+    if len(cleaned) >= 2 and cleaned.startswith('"') and cleaned.endswith('"'):
+        cleaned = cleaned[1:-1]
+    if not cleaned.startswith("s:") or "." not in cleaned:
+        return None
+    raw = cleaned[2:]
+    sid, sep, provided_sig = raw.rpartition(".")
+    if not sep or not sid or not provided_sig:
         return None
     expected_full = _sign_sid(sid, secret)
-    if hmac.compare_digest(cookie_value, expected_full):
+    if hmac.compare_digest(cleaned, expected_full):
         return sid
     return None
 
@@ -147,18 +153,37 @@ class SecurityAndCsrfMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next: Any) -> Response:
         settings = get_settings()
 
-        if (
-            request.url.path.startswith("/api/")
-            and request.method in MUTATING_METHODS
-            and not is_trusted_request_origin(request, settings)
-        ):
-            return JSONResponse(
-                status_code=403,
-                content={
-                    "ok": False,
-                    "message": "Origen de solicitud no autorizado (protección CSRF).",
-                },
-            )
+        if request.url.path.startswith("/api/") and request.method in MUTATING_METHODS:
+            if not is_trusted_request_origin(request, settings):
+                return JSONResponse(
+                    status_code=403,
+                    content={
+                        "ok": False,
+                        "message": "Origen de solicitud no autorizado (protección CSRF).",
+                    },
+                )
+            content_length = request.headers.get("content-length")
+            if (
+                content_length
+                and content_length.isdigit()
+                and int(content_length) > MAX_JSON_BODY_BYTES
+            ):
+                return JSONResponse(
+                    status_code=413,
+                    content={
+                        "ok": False,
+                        "message": "El cuerpo de la solicitud excede el tamaño máximo (256 KB).",
+                    },
+                )
+            body = await request.body()
+            if len(body) > MAX_JSON_BODY_BYTES:
+                return JSONResponse(
+                    status_code=413,
+                    content={
+                        "ok": False,
+                        "message": "El cuerpo de la solicitud excede el tamaño máximo (256 KB).",
+                    },
+                )
 
         response = await call_next(request)
 
