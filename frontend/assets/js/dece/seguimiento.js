@@ -1,4 +1,5 @@
 import { apiRequest } from '../api.js';
+import { resolvePath } from '../config.js';
 import {
   clearElement,
   formatDateTimeEs,
@@ -504,11 +505,46 @@ notaInternaInput.addEventListener('input', () => {
   }
 });
 
+async function initDeceSession() {
+  const btnSalirDece = document.getElementById('btnSalirDece');
+  if (btnSalirDece) {
+    btnSalirDece.addEventListener('click', async (event) => {
+      event.preventDefault();
+      try {
+        await apiRequest('/api/auth/logout', { method: 'POST' });
+      } catch {
+        // Redirigir incluso si no había sesión activa
+      }
+      window.location.href = resolvePath('/index.html');
+    });
+  }
+
+  try {
+    const meRes = await apiRequest('/api/auth/me');
+    const user = meRes?.data?.user;
+    if (user && user.rol === 'DECE') {
+      topbarUserLabel.textContent = `${user.nombres} ${user.apellidos} · Equipo DECE`;
+      hideBanner(deceModeBanner);
+      const stageBadge = document.getElementById('deceStageBadge');
+      if (stageBadge) {
+        stageBadge.textContent = 'Conectado';
+      }
+      return true;
+    }
+  } catch {
+    // Sin sesión activa: loadPanel activará modo vista previa si el backend responde 401/403
+  }
+  return false;
+}
+
 (async () => {
-  showBanner(
-    deceModeBanner,
-    'info',
-    'Módulo DECE (Etapa 3 - Avance): conectado a /api/dece cuando la sesión DECE esté habilitada.'
-  );
+  const authenticated = await initDeceSession();
+  if (!authenticated) {
+    showBanner(
+      deceModeBanner,
+      'info',
+      'Módulo DECE: conectado a /api/dece con sesión DECE activa.'
+    );
+  }
   await loadPanel();
 })();

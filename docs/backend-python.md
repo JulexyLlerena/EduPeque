@@ -7,7 +7,7 @@ Esta guía documenta la configuración, arquitectura, endpoints, seguridad, base
 ## 1. Requisitos e instalación
 
 1. **Python 3.12+** (verificado en **Python 3.15.3** sobre Windows).
-2. **PostgreSQL 17** activo y base `edupeque` inicializada con `database/schema.sql`, `database/seed.sql` y `database/migrations/001_fortalecimiento_pg.sql`.
+2. **PostgreSQL 17** activo y base `edupeque` inicializada con `database/schema.sql`, `database/seed.sql`, `database/migrations/001_fortalecimiento_pg.sql` y `database/migrations/002_catalogos_y_funciones_modulo.sql`.
 
 ### Creación del entorno virtual e instalación de dependencias
 
@@ -116,41 +116,68 @@ En entorno `development`, la especificación OpenAPI se expone en `/api/docs`.
 - `POST /api/docente/codigos`: generación CSPRNG de código de 8 caracteres.
 - `PATCH /api/docente/codigos/{codigoId}/revocar`: revocación de código activo.
 - `GET /api/docente/codigos/validar/{codigo}`: validación con verificación de alcance de aula y rate limiting.
+- `GET /api/docente/reportes?aulaId={id}`: métricas agregadas por aula (`porAula`) y por categoría (`porCategoria`) dentro del alcance del docente o administrador.
 
 ### Administración Docente (`/api/docente/admin`, rol `DOCENTE` + `esAdministrador`)
 - `GET/POST /api/docente/admin/docentes`, `PUT /api/docente/admin/docentes/{docenteId}`, `PATCH /api/docente/admin/docentes/{docenteId}/estado`
 - `GET/POST /api/docente/admin/aulas`, `PUT /api/docente/admin/aulas/{aulaId}`, `PATCH /api/docente/admin/aulas/{aulaId}/estado`
 - `GET/POST /api/docente/admin/asignaciones`, `PATCH /api/docente/admin/asignaciones/{asignacionId}/estado`
 - `GET/POST /api/docente/admin/alumnos`, `PUT /api/docente/admin/alumnos/{alumnoId}`, `PATCH /api/docente/admin/alumnos/{alumnoId}/estado`, `PUT /api/docente/admin/alumnos/{alumnoId}/matricula` (usa `sp_matricular_alumno_seguro`)
+- `GET /api/docente/admin/dece`, `POST /api/docente/admin/dece` (`nombres`, `apellidos`, `correo`, `password`, `cargo`), `PATCH /api/docente/admin/dece/{personalDeceId}/estado` (`{ "activo": boolean }`): gestión de cuentas del equipo DECE.
 
 ### Módulo DECE (`/api/dece`, rol `DECE`)
 - `GET /api/dece/panel`: KPIs, aulas activas y casos ordenados por prioridad.
 - `GET /api/dece/casos/{seguimientoId}`: detalle del caso y bitácora confidencial.
+- `GET /api/dece/casos/{seguimientoId}/historial`: historial conductual paginado y KPIs del alumno asociado al seguimiento (`fechaInicio`, `fechaFin`, `categoriaId`, `page`).
 - `PATCH /api/dece/casos/{seguimientoId}/estado`: cambio de estado con máquina de transiciones (`CERRADO` solo reabre a `EN_ACOMPANAMIENTO`).
 - `POST /api/dece/casos/{seguimientoId}/observaciones`: registro de nota interna (avanza `PENDIENTE_REVISION -> EN_ACOMPANAMIENTO` vía trigger).
 - `GET /api/dece/reportes`: consolidado por aula vía cursor `fn_consolidado_dece_por_aula`.
 
-### Módulos Familiar e Infantil (`/api/familia`, `/api/infantil`, rol `REPRESENTANTE`)
-- `GET /api/familia/codigos/validar/{codigo}` y `POST /api/familia/vincular` (`sp_vincular_representante_por_codigo`).
-- `GET /api/familia/hijos`, `GET /api/familia/hijos/{alumnoId}/resumen`, `GET /api/familia/hijos/{alumnoId}/historial` (aislamiento total respecto a `observaciones_dece` y `requiere_seguimiento_dece`).
-- `GET /api/infantil/alumnos/{alumnoId}/aventura`, `PATCH /api/infantil/alumnos/{alumnoId}/avatar`, `POST /api/infantil/alumnos/{alumnoId}/misiones/{actividadId}/completar`, `POST /api/infantil/alumnos/{alumnoId}/juegos/resultados`.
+### Módulos Familiar e Infantil (`/api/familia`, `/api/infantil`)
+- **Onboarding público de primer representante** (sin sesión previa, sujeto a rate limiting):
+  - `GET /api/familia/registro/validar/{codigo}`: verifica si un código de 8 caracteres está vigente y devuelve `alumnoNombre` y `fechaExpiracion`.
+  - `POST /api/familia/registro` (crea atómicamente `usuarios` con rol `REPRESENTANTE`, `representantes`, canjea el código vía `sp_vincular_representante_por_codigo` y emite cookie de sesión `edupeque.sid`). Ejemplo de cuerpo:
+    ```json
+    {
+      "codigo": "A1B2C3D4",
+      "nombres": "Andrea",
+      "apellidos": "Luna",
+      "correo": "andrea@ejemplo.com",
+      "password": "MiPasswordSeguro1",
+      "telefonoContacto": "0998887766",
+      "parentesco": "Madre"
+    }
+    ```
+- **Endpoints autenticados (rol `REPRESENTANTE`, verifican vinculación activa en `vinculaciones_familiares`)**:
+  - `GET /api/familia/codigos/validar/{codigo}` y `POST /api/familia/vincular` (`sp_vincular_representante_por_codigo` para vincular hijos adicionales).
+  - `GET /api/familia/categorias`: categorías activas de conducta para filtros del historial familiar.
+  - `GET /api/familia/hijos`, `GET /api/familia/hijos/{alumnoId}/resumen?mes=YYYY-MM` (incluye `docente_nombre`, `kpis`, `fortaleza`, `mesesDisponibles`, `avancesRecientes`, `ultimaBuenaNoticia`, `habitosCasa`), `GET /api/familia/hijos/{alumnoId}/historial` (aislamiento total respecto a `observaciones_dece` y `requiere_seguimiento_dece`).
+  - `GET /api/familia/hijos/{alumnoId}/reporte?formato=json|csv`: descarga de reporte familiar en JSON o CSV UTF-8 sin datos internos DECE.
+  - `GET /api/infantil/alumnos/{alumnoId}/aventura`, `PATCH /api/infantil/alumnos/{alumnoId}/avatar`, `POST /api/infantil/alumnos/{alumnoId}/misiones/{actividadId}/iniciar`, `POST /api/infantil/alumnos/{alumnoId}/misiones/{actividadId}/completar`, `GET /api/infantil/alumnos/{alumnoId}/juegos/resultados`, `POST /api/infantil/alumnos/{alumnoId}/juegos/resultados` (con desbloqueo automático de insignias vía triggers).
+
+> Nota sobre peticiones mutables (`POST`, `PUT`, `PATCH`, `DELETE`): toda llamada desde navegador autenticado debe incluir `credentials: 'include'` en `fetch` (ya configurado en `frontend/assets/js/api.js`) para enviar la cookie `HttpOnly` `edupeque.sid` y pasar la validación CSRF por `Origin`/`Referer` contra `CLIENT_ORIGIN`.
 
 ---
 
-## 6. Objetos PostgreSQL 17 (`database/migrations/001_fortalecimiento_pg.sql`)
+## 6. Objetos PostgreSQL 17 (`database/migrations/001` y `002`)
 
-Para aplicar la migración aditiva sobre una base inicializada:
+Para aplicar las migraciones aditivas en orden sobre una base inicializada:
 
 ```powershell
 psql -v ON_ERROR_STOP=1 -h localhost -p 5432 -U postgres -d edupeque -f database/migrations/001_fortalecimiento_pg.sql
+psql -v ON_ERROR_STOP=1 -h localhost -p 5432 -U postgres -d edupeque -f database/migrations/002_catalogos_y_funciones_modulo.sql
 ```
 
-Objetos incorporados:
+Objetos incorporados en `001_fortalecimiento_pg.sql`:
 - **Índices únicos parciales:** `uq_matriculas_alumno_activa`, `uq_seguimientos_dece_alumno_activo`, e índice parcial `idx_codigos_activos_expiracion`.
 - **Restricciones CHECK:** `chk_codigos_expiracion_valida`, `chk_resultados_juegos_estrellas`.
 - **Funciones (FN):** `fn_calcular_edad_alumno(DATE)`, `fn_expirar_codigos_vencidos()`, y `fn_consolidado_dece_por_aula(VARCHAR)` (con cursor explícito `cur_aulas`).
 - **Triggers:** `trg_observacion_dece_auto_acompanamiento` (avanza `PENDIENTE_REVISION -> EN_ACOMPANAMIENTO`) y `trg_progreso_actividad_completado` (sella `fecha_completado`), además de los triggers existentes de `updated_at` y `fecha_actualizacion`.
 - **Procedimientos almacenados (SP):** `sp_matricular_alumno_seguro` (bloqueo `FOR UPDATE` contra sobrecupo concurrente), `sp_registrar_conducta_y_derivacion` (atomicidad conducta + caso DECE) y `sp_vincular_representante_por_codigo` (canje atómico de código OTP).
+
+Objetos y catálogos incorporados en `002_catalogos_y_funciones_modulo.sql` (y sincronizados en `database/seed.sql`):
+- **Catálogos estáticos idempotentes:** 3 insignias (`GRAN_COMPANERO`, `CORAZON_AMABLE`, `EXPLORADOR_BOSQUE`), 3 misiones infantiles (`MISION_INFANTIL`) y 2 hábitos para casa (`HABITO_CASA`).
+- **Función y triggers de insignias:** `fn_evaluar_insignias_alumno(BIGINT)`, `fn_trg_evaluar_insignias()` y los triggers `trg_progreso_desbloquea_insignias` (en `progreso_actividades_alumno`) y `trg_juego_desbloquea_insignias` (en `resultados_juegos`), que otorgan insignias automáticamente de forma independiente del cliente.
 
 ---
 
@@ -167,6 +194,7 @@ El directorio `backend_py/tests/` cubre pruebas unitarias, integración real con
 - `tests/test_postgres_objects_unit.py`: verificación directa de `fn_calcular_edad_alumno`, `fn_expirar_codigos_vencidos`, triggers y restricciones `CHECK`/`UNIQUE`.
 - `tests/test_security_and_concurrency.py`: payloads SQLi, validaciones estrictas y concurrencia real (matrícula al límite, derivación DECE simultánea y canje simultáneo de código único).
 - `tests/test_frontend_contract_regression.py`: verificación de las 14 páginas HTML y de los campos JSON esperados por los scripts de `frontend/assets/js/`.
+- `tests/test_module_integration_complete.py`: integración completa de los nuevos endpoints (`GET /api/docente/reportes`, `GET/POST/PATCH /api/docente/admin/dece`, `GET /api/dece/casos/{id}/historial`, `GET /api/familia/registro/validar/{codigo}`, `POST /api/familia/registro`, `GET /api/familia/categorias`, `GET /api/familia/hijos/{id}/resumen?mes=...`, `GET /api/familia/hijos/{id}/reporte?formato=json|csv`, `POST /api/infantil/alumnos/{id}/misiones/{id}/iniciar`, `/completar` con triggers de insignias y `GET/POST /api/infantil/alumnos/{id}/juegos/resultados`).
 
 ```powershell
 cd backend_py
@@ -184,7 +212,34 @@ cd backend_py
 
 ---
 
-## 9. Flujo Git del equipo
+## 9. Pendiente exclusivo del Frontend para el equipo
+
+Toda la lógica de servidor, seguridad, validaciones y persistencia en PostgreSQL ya está resuelta y probada en `backend_py/`. Para completar visualmente la aplicación en el frontend sin reescribir lógica de negocio, al equipo le corresponde únicamente conectar o añadir las vistas en `frontend/`:
+
+1. **Módulo Docente y Administración (`frontend/pages/docente/`):**
+   - `mi-aula.html`, `registrar-conducta.html`, `historial-alumnos.html`, `codigos-vinculacion.html` y `administracion.html` ya están conectados a la API.
+   - Agregar en `administracion.html` + `assets/js/docente/administracion.js` la pestaña/tabla de gestión de personal DECE consumiendo `GET /api/docente/admin/dece`, `POST /api/docente/admin/dece` y `PATCH /api/docente/admin/dece/{personalDeceId}/estado`.
+   - Agregar vista o modal de reportes docentes en `frontend/pages/docente/` consumiendo `GET /api/docente/reportes`.
+
+2. **Módulo DECE (`frontend/pages/dece/seguimiento.html` y `assets/js/dece/seguimiento.js`):**
+   - `seguimiento.js` ya soporta sesión DECE (`/api/auth/me` y botón salir `/api/auth/logout`) manteniendo el respaldo visual de prototipo si no hay sesión iniciada.
+   - Completar la conexión de las tarjetas/listado, detalle y bitácora de `seguimiento.html` con `GET /api/dece/panel`, `GET /api/dece/casos/{seguimientoId}`, `GET /api/dece/casos/{seguimientoId}/historial`, `PATCH /api/dece/casos/{seguimientoId}/estado`, `POST /api/dece/casos/{seguimientoId}/observaciones` y `GET /api/dece/reportes`.
+
+3. **Módulo Familiar (`frontend/pages/familia/`):**
+   - Conectar `vinculacion.html` (`assets/js/familia/vinculacion.js`) con `GET /api/familia/registro/validar/{codigo}` y `POST /api/familia/registro` (para representantes nuevos) o `GET /api/familia/codigos/validar/{codigo}` y `POST /api/familia/vincular` (cuando ya exista sesión `REPRESENTANTE`).
+   - Crear y enlazar `<script type="module">` para `resumen.html` (consumiendo `GET /api/familia/hijos` y `GET /api/familia/hijos/{alumnoId}/resumen?mes=...`, además de `authGuard` para sesión `REPRESENTANTE`).
+   - Crear y enlazar `<script type="module">` para `historial.html` (consumiendo `GET /api/familia/categorias`, `GET /api/familia/hijos/{alumnoId}/historial` y el botón de descarga hacia `GET /api/familia/hijos/{alumnoId}/reporte?formato=csv`).
+
+4. **Módulo Infantil (`frontend/pages/familia/`):**
+   - Conectar `mi-aventura.html` (`assets/js/familia/mi-aventura.js`) con `GET /api/infantil/alumnos/{alumnoId}/aventura`, `POST /api/infantil/alumnos/{alumnoId}/misiones/{actividadId}/iniciar` y `/completar`.
+   - Conectar `mi-avatar.html` (`assets/js/familia/mi-avatar.js`) con `PATCH /api/infantil/alumnos/{alumnoId}/avatar`.
+   - Conectar `juego-memoria.html` (`assets/js/familia/juego-memoria.js`) con `POST /api/infantil/alumnos/{alumnoId}/juegos/resultados`, y agregar un script en `juego-resultados.html` para mostrar `GET /api/infantil/alumnos/{alumnoId}/juegos/resultados`.
+
+> Nota para el equipo: al editar o añadir scripts en `frontend/assets/js/`, ejecutar `cd backend && npm run lint` y `node backend/tests/verify-links.js` desde la raíz para conservar el estándar ESLint (`eqeqeq`, `curly`, `no-var`, `prefer-const`, `no-alert`) y la compatibilidad de rutas de GitHub Pages.
+
+---
+
+## 10. Flujo Git del equipo
 
 ```bash
 git checkout backend-python

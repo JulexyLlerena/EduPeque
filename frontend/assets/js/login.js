@@ -20,24 +20,30 @@ const prototypePreviewLink = document.getElementById('prototypePreviewLink');
 const forgotPasswordLink = document.getElementById('forgotPasswordLink');
 const btnIngresar = document.getElementById('btnIngresar');
 
+const ROLE_LANDING = {
+  DOCENTE: '/pages/docente/mi-aula.html',
+  REPRESENTANTE: '/pages/familia/resumen.html',
+  DECE: '/pages/dece/seguimiento.html'
+};
+
 function updatePrototypeNotice() {
   if (selectedRole === 'REPRESENTANTE') {
     prototypeNotice.classList.remove('hidden');
 
     prototypeNoticeText.textContent =
-      'Módulo Representante en modo prototipo navegable (Etapa 2). Puedes explorar sus vistas sin datos personales reales.';
+      'Ingresa con tu cuenta de Representante o explora la vista previa del módulo familiar.';
 
     prototypePreviewLink.href = resolvePath('/pages/familia/resumen.html');
-    prototypePreviewLink.textContent = 'Explorar prototipo Representante →';
+    prototypePreviewLink.textContent = 'Explorar vista Representante →';
 
   } else if (selectedRole === 'DECE') {
     prototypeNotice.classList.remove('hidden');
 
     prototypeNoticeText.textContent =
-      'Módulo DECE en modo prototipo navegable (Etapa 2). Puedes revisar el panel independiente de seguimiento.';
+      'Ingresa con tu cuenta DECE o explora la vista previa del panel de seguimiento.';
 
     prototypePreviewLink.href = resolvePath('/pages/dece/seguimiento.html');
-    prototypePreviewLink.textContent = 'Explorar prototipo DECE →';
+    prototypePreviewLink.textContent = 'Explorar vista DECE →';
 
   } else {
     prototypeNotice.classList.add('hidden');
@@ -131,8 +137,9 @@ loginForm.addEventListener('submit', async (event) => {
       })
     });
 
-    if (selectedRole === 'DOCENTE') {
-      window.location.href = resolvePath('/pages/docente/mi-aula.html');
+    const landing = ROLE_LANDING[selectedRole];
+    if (landing) {
+      window.location.href = resolvePath(landing);
     }
   } catch (error) {
     showBanner(loginAlert, 'error', error.message);
@@ -146,8 +153,9 @@ loginForm.addEventListener('submit', async (event) => {
 (async () => {
   try {
     const res = await apiRequest('/api/auth/me');
-    if (res?.data?.user?.rol === 'DOCENTE') {
-      window.location.href = resolvePath('/pages/docente/mi-aula.html');
+    const landing = ROLE_LANDING[res?.data?.user?.rol];
+    if (landing) {
+      window.location.href = resolvePath(landing);
     }
   } catch {
     // Sin sesión activa o sin backend disponible en este host
