@@ -9,6 +9,16 @@ pnpm-debug.log*
 .env.local
 .env.*.local
 
+# Entornos y artefactos de Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+.coverage
+
 # Logs y temporales
 logs/
 *.log

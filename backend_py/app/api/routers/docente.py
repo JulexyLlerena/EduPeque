@@ -1,0 +1,128 @@
+from typing import Any
+
+from fastapi import APIRouter, Depends, Query
+
+from app.api.deps import require_role
+from app.core.rate_limit import enforce_code_validation_rate_limit
+from app.schemas.common import ok_response
+from app.schemas.docente import CodigoGenerarRequest, ConductaCreateRequest
+from app.services import docente_service
+
+router = APIRouter(
+    prefix="/docente",
+    tags=["docente"],
+    dependencies=[Depends(require_role("DOCENTE"))],
+)
+
+
+@router.get("/panel")
+async def get_panel(
+    user: dict[str, Any] = Depends(require_role("DOCENTE")),
+    aulaId: str | None = Query(default=None),
+    search: str = Query(default=""),
+    filtro: str = Query(default="todos"),
+    page: str | None = Query(default=None),
+) -> dict[str, Any]:
+    data = await docente_service.get_panel_data(
+        user=user,
+        aula_id_param=aulaId,
+        search=search,
+        filtro=filtro,
+        page_param=page,
+    )
+    return ok_response(data=data)
+
+
+@router.get("/categorias")
+async def get_categorias() -> dict[str, Any]:
+    categorias = await docente_service.get_categorias()
+    return ok_response(data={"categorias": categorias})
+
+
+@router.get("/alumnos")
+async def get_alumnos_disponibles(
+    user: dict[str, Any] = Depends(require_role("DOCENTE")),
+    aulaId: str | None = Query(default=None),
+) -> dict[str, Any]:
+    data = await docente_service.list_alumnos_disponibles(user=user, aula_id_param=aulaId)
+    return ok_response(data=data)
+
+
+@router.get("/alumnos/{alumnoId}/historial")
+async def get_historial_alumno(
+    alumnoId: str,
+    user: dict[str, Any] = Depends(require_role("DOCENTE")),
+    fechaInicio: str | None = Query(default=None),
+    fechaFin: str | None = Query(default=None),
+    categoriaId: str | None = Query(default=None),
+    page: str | None = Query(default=None),
+) -> dict[str, Any]:
+    data = await docente_service.get_historial_alumno(
+        user=user,
+        alumno_id_param=alumnoId,
+        fecha_inicio=fechaInicio,
+        fecha_fin=fechaFin,
+        categoria_id_param=categoriaId,
+        page_param=page,
+    )
+    return ok_response(data=data)
+
+
+@router.post("/conducta", status_code=201)
+async def crear_conducta(
+    payload: ConductaCreateRequest,
+    user: dict[str, Any] = Depends(require_role("DOCENTE")),
+) -> dict[str, Any]:
+    result = await docente_service.crear_registro_conducta(user=user, payload=payload)
+    return ok_response(data=result, message="Registro de conducta guardado correctamente.")
+
+
+@router.get("/codigos")
+async def listar_codigos(
+    user: dict[str, Any] = Depends(require_role("DOCENTE")),
+    alumnoId: str | None = Query(default=None),
+) -> dict[str, Any]:
+    codigos = await docente_service.listar_codigos_vinculacion(
+        user=user, alumno_id_param=alumnoId
+    )
+    return ok_response(data={"codigos": codigos})
+
+
+@router.post("/codigos", status_code=201)
+async def generar_codigo(
+    payload: CodigoGenerarRequest,
+    user: dict[str, Any] = Depends(require_role("DOCENTE")),
+) -> dict[str, Any]:
+    data = await docente_service.generar_codigo_vinculacion(user=user, payload=payload)
+    return ok_response(data=data, message="Código de vinculación generado correctamente.")
+
+
+@router.patch("/codigos/{codigoId}/revocar")
+async def revocar_codigo(
+    codigoId: str,
+    user: dict[str, Any] = Depends(require_role("DOCENTE")),
+) -> dict[str, Any]:
+    data = await docente_service.revocar_codigo_vinculacion(user=user, codigo_id_param=codigoId)
+    return ok_response(data=data, message="Código revocado correctamente.")
+
+
+@router.get(
+    "/codigos/validar/{codigo}",
+    dependencies=[Depends(enforce_code_validation_rate_limit)],
+)
+async def validar_codigo(
+    codigo: str,
+    user: dict[str, Any] = Depends(require_role("DOCENTE")),
+) -> dict[str, Any]:
+    data = await docente_service.validar_codigo_vinculacion(user=user, codigo_param=codigo)
+    return ok_response(data=data)
+
+
+@router.get("/reportes")
+async def get_reportes(
+    user: dict[str, Any] = Depends(require_role("DOCENTE")),
+    aulaId: str | None = Query(default=None),
+) -> dict[str, Any]:
+    data = await docente_service.get_reportes(user=user, aula_id_param=aulaId)
+    return ok_response(data=data)
+

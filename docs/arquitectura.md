@@ -14,21 +14,22 @@ Este documento define la arquitectura técnica del sistema **EduPeque** bajo un 
                                   | HTTP / HTTPS (JSON + Cookies HTTP-only)
                                   v
 +-------------------------------------------------------------------+
-|                   SERVIDOR NODE.JS + EXPRESS                      |
+|                   SERVIDOR FASTAPI (PYTHON + UVICORN)               |
+|                  (Respaldo heredado: backend/ Node.js)            |
 |                                                                   |
-|  [Middlewares] -> CORS, JSON parser, Sesión, Auth, RBAC, Errores  |
-|  [Routes]      -> /api/auth, /api/docente, /api/familia,          |
-|                   /api/dece, /api/infantil                        |
-|  [Controllers] -> Validación de entrada y respuestas JSON         |
-|  [Services]    -> Reglas de negocio (ej. derivación al DECE,      |
-|                   visibilidad familiar, códigos de invitación)    |
-|  [Models]      -> Consultas SQL parametrizadas vía pg (`node-postgres`) |
+|  [Middlewares] -> CORS, Seguridad HTTP, CSRF Origin, Sesiones PG  |
+|  [Routers]     -> /api/auth, /api/docente, /api/docente/admin,    |
+|                   /api/dece, /api/familia, /api/infantil          |
+|  [Schemas]     -> Validación estricta Pydantic v2 y alias JSON    |
+|  [Services]    -> Reglas de negocio (derivación DECE, transiciones|
+|                   de estado, privacidad familiar, códigos OTP)    |
+|  [Repositories]-> Consultas SQL parametrizadas y SP vía Psycopg 3 |
 +---------------------------------+---------------------------------+
-                                  | TCP / Pool pg
+                                  | TCP / AsyncConnectionPool psycopg3
                                   v
 +-------------------------------------------------------------------+
 |                   POSTGRESQL 17 (edupeque)                        |
-|   Única base de datos relacional compartida por los 4 módulos     |
+|   22 tablas + SP, FN, triggers, cursor e índices únicos parciales |
 +-------------------------------------------------------------------+
 ```
 
@@ -56,9 +57,9 @@ El frontend se construye sin frameworks externos (Vanilla JS + HTML5 + CSS3), or
 
 ---
 
-## 3. Arquitectura del Backend (`backend/src/`)
+## 3. Arquitectura del Backend (`backend_py/app/`)
 
-Se adopta una **arquitectura en capas (Routes → Controllers → Services → Models)** que permite desarrollar cada módulo de manera independiente manteniendo integración en un único servidor Express:
+El backend principal en Python (`backend_py/`, coexistiendo con el respaldo `backend/` en Node.js) adopta una **arquitectura en capas (Routers → Schemas → Services → Repositories)** sobre FastAPI y Psycopg 3 (ver detalle completo en [backend-python.md](./backend-python.md)):
 
 - **`config/`**:
   - `env.js`: carga y validación de variables de entorno (`.env`).
