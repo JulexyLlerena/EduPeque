@@ -211,6 +211,7 @@ def test_all_postgresql_functions_triggers_and_constraints() -> None:
             if cod_id:
                 cur.execute("DELETE FROM codigos_invitacion WHERE id = %s", (cod_id,))
             if al_id:
+                cur.execute("DELETE FROM insignias_alumno WHERE alumno_id = %s", (al_id,))
                 cur.execute("DELETE FROM alumnos WHERE id = %s", (al_id,))
             if aula_id:
                 cur.execute("DELETE FROM aulas WHERE id = %s", (aula_id,))

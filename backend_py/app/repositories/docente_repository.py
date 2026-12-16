@@ -381,3 +381,69 @@ async def revoke_code(codigo_id: int) -> bool:
     async with get_connection() as conn:
         cur = await conn.execute(sql, (codigo_id,))
         return cur.rowcount > 0
+
+
+async def get_reportes_docente(
+    docente_id: int, es_administrador: bool = False, aula_id: int | None = None
+) -> dict[str, Any]:
+    aula_filter_clauses = ["a.activa = TRUE"]
+    params: list[Any] = []
+    if not es_administrador:
+        params.append(docente_id)
+        aula_filter_clauses.append(
+            "EXISTS (SELECT 1 FROM asignaciones_docente ad "
+            "WHERE ad.aula_id = a.id AND ad.docente_id = %s AND ad.activo = TRUE)"
+        )
+    if aula_id:
+        params.append(aula_id)
+        aula_filter_clauses.append("a.id = %s")
+
+    where_sql = " AND ".join(aula_filter_clauses)
+
+    aulas_sql = f"""
+        SELECT a.id, a.nombre, a.nivel, a.periodo_lectivo,
+               COUNT(DISTINCT CASE WHEN m.estado = 'ACTIVA' AND al.activo = TRUE THEN al.id END)
+                 AS total_alumnos,
+               COUNT(DISTINCT rc.id) AS total_registros,
+               ROUND(AVG(rc.puntaje), 1) AS promedio_puntaje,
+               COUNT(DISTINCT CASE WHEN rc.requiere_seguimiento_dece = TRUE THEN rc.id END)
+                 AS registros_seguimiento
+        FROM aulas a
+        LEFT JOIN matriculas m ON m.aula_id = a.id
+        LEFT JOIN alumnos al ON al.id = m.alumno_id
+        LEFT JOIN registros_conducta rc ON rc.aula_id = a.id
+        WHERE {where_sql}
+        GROUP BY a.id, a.nombre, a.nivel, a.periodo_lectivo
+        ORDER BY a.nombre ASC
+    """
+
+    categorias_sql = f"""
+        SELECT cc.id, cc.nombre,
+               COUNT(rcf.id) AS total_registros,
+               ROUND(AVG(rcf.puntaje), 1) AS promedio_puntaje
+        FROM categorias_conducta cc
+        LEFT JOIN (
+            SELECT rc.id, rc.categoria_id, rc.puntaje
+            FROM registros_conducta rc
+            INNER JOIN aulas a ON a.id = rc.aula_id
+            WHERE {where_sql}
+        ) rcf ON rcf.categoria_id = cc.id
+        WHERE cc.activa = TRUE
+        GROUP BY cc.id, cc.nombre
+        ORDER BY cc.id ASC
+    """
+
+    async with get_connection() as conn:
+        au_cur = await conn.execute(aulas_sql, tuple(params))
+        por_aula = await au_cur.fetchall()
+        cat_cur = await conn.execute(categorias_sql, tuple(params))
+        por_categoria = await cat_cur.fetchall()
+
+    for row in [*por_aula, *por_categoria]:
+        if row.get("promedio_puntaje") is not None:
+            row["promedio_puntaje"] = float(row["promedio_puntaje"])
+        else:
+            row["promedio_puntaje"] = 0.0
+
+    return {"porAula": por_aula, "porCategoria": por_categoria}
+

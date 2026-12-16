@@ -14,6 +14,7 @@ from app.schemas.docente import (
     AulaPayloadRequest,
     DocenteCreateRequest,
     DocenteUpdateRequest,
+    PersonalDeceCreateRequest,
 )
 
 
@@ -233,3 +234,36 @@ async def matricular_alumno(
 
     await admin_docente_repository.matricular_alumno_seguro(alumno_id, aula_id)
     return await docente_repository.find_alumno_by_id_with_aula(alumno_id)
+
+
+async def list_personal_dece() -> list[dict[str, Any]]:
+    return await admin_docente_repository.list_personal_dece()
+
+
+async def create_personal_dece(payload: PersonalDeceCreateRequest) -> dict[str, Any] | None:
+    pw_hash = hash_password(payload.password, rounds=12)
+    try:
+        personal_id = await admin_docente_repository.create_personal_dece(
+            correo=payload.correo,
+            password_hash=pw_hash,
+            nombres=payload.nombres,
+            apellidos=payload.apellidos,
+            cargo=payload.cargo or "Orientación y Bienestar",
+        )
+    except pg_errors.UniqueViolation as exc:
+        raise AppError(409, "Ya existe un usuario registrado con ese correo electrónico.") from exc
+    return await admin_docente_repository.find_personal_dece_by_id(personal_id)
+
+
+async def toggle_personal_dece_status(
+    personal_dece_id_param: str, activo: bool
+) -> dict[str, Any] | None:
+    personal_id = parse_positive_int(personal_dece_id_param)
+    if not personal_id:
+        raise AppError(400, "Identificador de personal DECE inválido.")
+
+    updated = await admin_docente_repository.set_personal_dece_status(personal_id, activo)
+    if not updated:
+        raise AppError(404, "Personal DECE no encontrado.")
+    return await admin_docente_repository.find_personal_dece_by_id(personal_id)
+

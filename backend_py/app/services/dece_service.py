@@ -118,3 +118,62 @@ async def agregar_observacion(
 async def get_reportes(periodo_lectivo: str | None = None) -> list[dict[str, Any]]:
     clean_periodo = periodo_lectivo.strip()[:30] if periodo_lectivo and periodo_lectivo.strip() else None
     return await dece_repository.get_consolidado_por_aula(clean_periodo)
+
+
+async def get_historial_alumno_caso(
+    seguimiento_id_param: str,
+    fecha_inicio: str | None = None,
+    fecha_fin: str | None = None,
+    categoria_id_param: str | None = None,
+    page_param: str | None = None,
+) -> dict[str, Any]:
+    from app.core.utils import parse_iso_date
+    from app.repositories import docente_repository
+
+    seguimiento_id = parse_positive_int(seguimiento_id_param)
+    if not seguimiento_id:
+        raise AppError(400, "Identificador de seguimiento inválido.")
+
+    caso = await dece_repository.find_caso_by_id(seguimiento_id)
+    if not caso:
+        raise AppError(404, "Caso de seguimiento no encontrado.")
+
+    clean_inicio = fecha_inicio.strip() if fecha_inicio and fecha_inicio.strip() else None
+    clean_fin = fecha_fin.strip() if fecha_fin and fecha_fin.strip() else None
+    if clean_inicio and not parse_iso_date(clean_inicio):
+        raise AppError(400, "La fecha de inicio debe tener formato YYYY-MM-DD.")
+    if clean_fin and not parse_iso_date(clean_fin):
+        raise AppError(400, "La fecha de fin debe tener formato YYYY-MM-DD.")
+    if clean_inicio and clean_fin and clean_inicio > clean_fin:
+        raise AppError(400, "La fecha de inicio no puede ser posterior a la fecha de fin.")
+
+    categoria_id = None
+    if categoria_id_param and categoria_id_param.strip():
+        categoria_id = parse_positive_int(categoria_id_param)
+        if not categoria_id:
+            raise AppError(400, "La categoría seleccionada no es válida.")
+
+    page = min(parse_positive_int(page_param) or 1, 100)
+    page_size = 6
+    historial = await docente_repository.get_historial_alumno(
+        alumno_id=int(caso["alumno_id"]),
+        fecha_inicio=clean_inicio,
+        fecha_fin=clean_fin,
+        categoria_id=categoria_id,
+        page=page,
+        page_size=page_size,
+    )
+    total = historial["kpis"]["registrosTotales"]
+    total_pages = max(1, (total + page_size - 1) // page_size)
+    return {
+        "caso": caso,
+        "kpis": historial["kpis"],
+        "registros": {
+            "total": total,
+            "page": min(page, total_pages),
+            "pageSize": page_size,
+            "totalPages": total_pages,
+            "items": historial["items"],
+        },
+    }
+

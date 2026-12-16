@@ -74,13 +74,89 @@ async def redeem_code_via_sp(
         return int(row["out_alumno_id"]), int(row["out_vinculacion_id"])
 
 
-async def get_resumen_alumno_familiar(alumno_id: int) -> dict[str, Any]:
+async def register_representante_and_link(
+    correo: str,
+    password_hash: str,
+    nombres: str,
+    apellidos: str,
+    telefono_contacto: str | None,
+    codigo: str,
+    parentesco: str,
+) -> dict[str, int]:
+    async with transaction() as conn:
+        role_cur = await conn.execute(
+            "SELECT id FROM roles WHERE codigo = 'REPRESENTANTE' LIMIT 1"
+        )
+        role_row = await role_cur.fetchone()
+        if not role_row:
+            raise RuntimeError("El rol REPRESENTANTE no existe en el catálogo.")
+
+        user_cur = await conn.execute(
+            """
+            INSERT INTO usuarios (rol_id, correo, password_hash, nombres, apellidos, activo)
+            VALUES (%s, %s, %s, %s, %s, TRUE)
+            RETURNING id
+            """,
+            (role_row["id"], correo, password_hash, nombres, apellidos),
+        )
+        usuario_id = int((await user_cur.fetchone())["id"])
+
+        rep_cur = await conn.execute(
+            """
+            INSERT INTO representantes (usuario_id, telefono_contacto, activo)
+            VALUES (%s, %s, TRUE)
+            RETURNING id
+            """,
+            (usuario_id, telefono_contacto or None),
+        )
+        representante_id = int((await rep_cur.fetchone())["id"])
+
+        sp_cur = await conn.execute(
+            """
+            CALL sp_vincular_representante_por_codigo(
+                %s::BIGINT,
+                %s::CHAR(8),
+                %s::VARCHAR,
+                NULL::BIGINT,
+                NULL::BIGINT
+            )
+            """,
+            (representante_id, codigo, parentesco),
+        )
+        sp_row = await sp_cur.fetchone()
+        return {
+            "usuario_id": usuario_id,
+            "representante_id": representante_id,
+            "alumno_id": int(sp_row["out_alumno_id"]),
+            "vinculacion_id": int(sp_row["out_vinculacion_id"]),
+        }
+
+
+async def list_categorias_activas() -> list[dict[str, Any]]:
+    sql = "SELECT id, nombre, descripcion FROM categorias_conducta WHERE activa = TRUE ORDER BY id ASC"
+    async with get_connection() as conn:
+        cur = await conn.execute(sql)
+        return await cur.fetchall()
+
+
+async def get_resumen_alumno_familiar(
+    alumno_id: int, mes: str | None = None
+) -> dict[str, Any]:
     # IMPORTANTE: nunca consulta ni expone observaciones_dece ni flags internos de seguimiento DECE
     alumno_sql = """
         SELECT al.id, al.nombres, al.apellidos, al.fecha_nacimiento,
                fn_calcular_edad_alumno(al.fecha_nacimiento) AS edad,
                al.avatar_codigo, al.nivel_explorador, al.puntos_aventura,
-               au.nombre AS aula_nombre, au.nivel AS aula_nivel
+               au.nombre AS aula_nombre, au.nivel AS aula_nivel,
+               (
+                 SELECT CONCAT(u.nombres, ' ', u.apellidos)
+                 FROM asignaciones_docente ad
+                 INNER JOIN docentes d ON d.id = ad.docente_id AND d.activo = TRUE
+                 INNER JOIN usuarios u ON u.id = d.usuario_id AND u.activo = TRUE
+                 WHERE ad.aula_id = au.id AND ad.activo = TRUE
+                 ORDER BY ad.es_titular DESC, ad.id ASC
+                 LIMIT 1
+               ) AS docente_nombre
         FROM alumnos al
         LEFT JOIN matriculas m ON m.alumno_id = al.id AND m.estado = 'ACTIVA'
         LEFT JOIN aulas au ON au.id = m.aula_id AND au.activa = TRUE
@@ -95,12 +171,32 @@ async def get_resumen_alumno_familiar(alumno_id: int) -> dict[str, Any]:
         FROM registros_conducta rc
         WHERE rc.alumno_id = %s
     """
-    ultimos_sql = """
+    fortaleza_sql = """
+        SELECT cc.nombre AS categoria_nombre, ROUND(AVG(rc.puntaje), 1) AS promedio
+        FROM registros_conducta rc
+        INNER JOIN categorias_conducta cc ON cc.id = rc.categoria_id
+        WHERE rc.alumno_id = %s
+        GROUP BY cc.id, cc.nombre
+        ORDER BY AVG(rc.puntaje) DESC, COUNT(*) DESC
+        LIMIT 1
+    """
+    meses_sql = """
+        SELECT DISTINCT TO_CHAR(rc.fecha_registro, 'YYYY-MM') AS mes
+        FROM registros_conducta rc
+        WHERE rc.alumno_id = %s
+        ORDER BY mes DESC
+    """
+    ultimos_params: list[Any] = [alumno_id]
+    mes_clause = ""
+    if mes:
+        mes_clause = " AND TO_CHAR(rc.fecha_registro, 'YYYY-MM') = %s"
+        ultimos_params.append(mes)
+    ultimos_sql = f"""
         SELECT rc.id, rc.puntaje, rc.observacion, rc.fecha_registro,
                cc.nombre AS categoria_nombre
         FROM registros_conducta rc
         INNER JOIN categorias_conducta cc ON cc.id = rc.categoria_id
-        WHERE rc.alumno_id = %s
+        WHERE rc.alumno_id = %s{mes_clause}
         ORDER BY rc.fecha_registro DESC, rc.id DESC
         LIMIT 6
     """
@@ -116,12 +212,22 @@ async def get_resumen_alumno_familiar(alumno_id: int) -> dict[str, Any]:
         alumno = await al_cur.fetchone()
         kpi_cur = await conn.execute(kpis_sql, (alumno_id,))
         kpi_row = await kpi_cur.fetchone() or {}
-        ult_cur = await conn.execute(ultimos_sql, (alumno_id,))
+        fort_cur = await conn.execute(fortaleza_sql, (alumno_id,))
+        fort_row = await fort_cur.fetchone()
+        meses_cur = await conn.execute(meses_sql, (alumno_id,))
+        meses = [r["mes"] for r in await meses_cur.fetchall()]
+        ult_cur = await conn.execute(ultimos_sql, tuple(ultimos_params))
         ultimos = await ult_cur.fetchall()
         hab_cur = await conn.execute(habitos_sql)
         habitos = await hab_cur.fetchall()
 
     avg_raw = kpi_row.get("promedio_periodo")
+    fortaleza = (
+        f"Fortaleza destacada: {fort_row['categoria_nombre']} "
+        f"(promedio {float(fort_row['promedio']):.1f} / 5)."
+        if fort_row
+        else None
+    )
     return {
         "alumno": alumno,
         "kpis": {
@@ -129,6 +235,8 @@ async def get_resumen_alumno_familiar(alumno_id: int) -> dict[str, Any]:
             "observacionesCompartidas": int(kpi_row.get("observaciones_compartidas") or 0),
             "categoriasTrabajadas": int(kpi_row.get("categorias_trabajadas") or 0),
         },
+        "fortaleza": fortaleza,
+        "mesesDisponibles": meses,
         "avancesRecientes": ultimos,
         "ultimaBuenaNoticia": ultimos[0] if ultimos else None,
         "habitosCasa": habitos,
@@ -196,6 +304,17 @@ async def get_historial_familiar(
     }
 
 
+async def get_reporte_familiar_completo(alumno_id: int) -> dict[str, Any]:
+    resumen = await get_resumen_alumno_familiar(alumno_id)
+    historial = await get_historial_familiar(alumno_id, page=1, page_size=200)
+    return {
+        "alumno": resumen["alumno"],
+        "kpis": resumen["kpis"],
+        "fortaleza": resumen["fortaleza"],
+        "registros": historial["items"],
+    }
+
+
 async def get_aventura_infantil(alumno_id: int) -> dict[str, Any]:
     alumno_sql = """
         SELECT id, nombres, apellidos, avatar_codigo, nivel_explorador, puntos_aventura
@@ -256,6 +375,57 @@ async def update_avatar_alumno(alumno_id: int, avatar_codigo: str) -> dict[str, 
     async with get_connection() as conn:
         cur = await conn.execute(sql, (avatar_codigo, alumno_id))
         return await cur.fetchone()
+
+
+async def iniciar_mision_infantil(alumno_id: int, actividad_id: int) -> dict[str, Any] | None:
+    async with transaction() as conn:
+        act_cur = await conn.execute(
+            """
+            SELECT id, titulo
+            FROM actividades_educativas
+            WHERE id = %s AND tipo = 'MISION_INFANTIL' AND activa = TRUE
+            LIMIT 1
+            """,
+            (actividad_id,),
+        )
+        actividad = await act_cur.fetchone()
+        if not actividad:
+            return None
+
+        prog_cur = await conn.execute(
+            """
+            SELECT id, estado, fecha_asignacion, fecha_completado
+            FROM progreso_actividades_alumno
+            WHERE alumno_id = %s AND actividad_id = %s
+            LIMIT 1
+            """,
+            (alumno_id, actividad_id),
+        )
+        prog = await prog_cur.fetchone()
+        if prog:
+            return {
+                "progresoId": prog["id"],
+                "estado": prog["estado"],
+                "fechaAsignacion": prog["fecha_asignacion"],
+                "fechaCompletado": prog["fecha_completado"],
+            }
+
+        ins_cur = await conn.execute(
+            """
+            INSERT INTO progreso_actividades_alumno
+              (alumno_id, actividad_id, estado, fecha_asignacion)
+            VALUES (%s, %s, 'EN_PROGRESO', %s)
+            RETURNING id, estado, fecha_asignacion, fecha_completado
+            """,
+            (alumno_id, actividad_id, date.today()),
+        )
+        row = await ins_cur.fetchone()
+        return {
+            "progresoId": row["id"],
+            "estado": row["estado"],
+            "fechaAsignacion": row["fecha_asignacion"],
+            "fechaCompletado": row["fecha_completado"],
+        }
 
 
 async def completar_mision_infantil(alumno_id: int, actividad_id: int) -> dict[str, Any] | None:
@@ -321,6 +491,18 @@ async def completar_mision_infantil(alumno_id: int, actividad_id: int) -> dict[s
         )
         al_row = await al_cur.fetchone()
 
+        ins_cur = await conn.execute(
+            """
+            SELECT i.codigo, i.nombre, ia.fecha_obtencion
+            FROM insignias_alumno ia
+            INNER JOIN insignias i ON i.id = ia.insignia_id
+            WHERE ia.alumno_id = %s
+            ORDER BY ia.fecha_obtencion DESC
+            """,
+            (alumno_id,),
+        )
+        insignias = await ins_cur.fetchall()
+
     return {
         "progresoId": prog_row["id"],
         "estado": prog_row["estado"],
@@ -328,7 +510,24 @@ async def completar_mision_infantil(alumno_id: int, actividad_id: int) -> dict[s
         "puntosOtorgados": puntos_ganados,
         "puntosAventura": al_row["puntos_aventura"],
         "nivelExplorador": al_row["nivel_explorador"],
+        "insignias": insignias,
     }
+
+
+async def list_resultados_juegos(alumno_id: int) -> list[dict[str, Any]]:
+    sql = """
+        SELECT rj.id, j.codigo AS juego_codigo, j.nombre AS juego_nombre,
+               rj.parejas_encontradas, rj.intentos_totales, rj.estrellas,
+               rj.completado, rj.puntos_otorgados, rj.fecha_partida
+        FROM resultados_juegos rj
+        INNER JOIN juegos j ON j.id = rj.juego_id
+        WHERE rj.alumno_id = %s
+        ORDER BY rj.fecha_partida DESC, rj.id DESC
+        LIMIT 20
+    """
+    async with get_connection() as conn:
+        cur = await conn.execute(sql, (alumno_id,))
+        return await cur.fetchall()
 
 
 async def save_resultado_juego(
@@ -381,6 +580,18 @@ async def save_resultado_juego(
         )
         al_row = await al_cur.fetchone()
 
+        ins_cur = await conn.execute(
+            """
+            SELECT i.codigo, i.nombre, ia.fecha_obtencion
+            FROM insignias_alumno ia
+            INNER JOIN insignias i ON i.id = ia.insignia_id
+            WHERE ia.alumno_id = %s
+            ORDER BY ia.fecha_obtencion DESC
+            """,
+            (alumno_id,),
+        )
+        insignias = await ins_cur.fetchall()
+
     return {
         "id": res_row["id"],
         "juegoCodigo": juego["codigo"],
@@ -389,4 +600,5 @@ async def save_resultado_juego(
         "puntosAventura": al_row["puntos_aventura"],
         "nivelExplorador": al_row["nivel_explorador"],
         "fechaPartida": res_row["fecha_partida"],
+        "insignias": insignias,
     }

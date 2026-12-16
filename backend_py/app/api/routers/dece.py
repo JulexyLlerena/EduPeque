@@ -53,3 +53,22 @@ async def get_reportes(
 ) -> dict[str, Any]:
     reportes = await dece_service.get_reportes(periodo_lectivo=periodoLectivo)
     return ok_response(data={"reportes": reportes})
+
+
+@router.get("/casos/{seguimientoId}/historial")
+async def get_caso_historial(
+    seguimientoId: str,
+    fechaInicio: str | None = Query(default=None),
+    fechaFin: str | None = Query(default=None),
+    categoriaId: str | None = Query(default=None),
+    page: str | None = Query(default=None),
+) -> dict[str, Any]:
+    data = await dece_service.get_historial_alumno_caso(
+        seguimiento_id_param=seguimientoId,
+        fecha_inicio=fechaInicio,
+        fecha_fin=fechaFin,
+        categoria_id_param=categoriaId,
+        page_param=page,
+    )
+    return ok_response(data=data)
+

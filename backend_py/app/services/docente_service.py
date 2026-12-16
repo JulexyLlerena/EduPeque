@@ -317,3 +317,26 @@ async def validar_codigo_vinculacion(user: dict[str, Any], codigo_param: str) ->
         "alumnoNombre": f"{record['alumno_nombres']} {record['alumno_apellidos']}",
         "fechaExpiracion": record["fecha_expiracion"],
     }
+
+
+async def get_reportes(
+    user: dict[str, Any], aula_id_param: str | None = None
+) -> dict[str, Any]:
+    aula_id = None
+    if aula_id_param and aula_id_param.strip():
+        aula_id = parse_positive_int(aula_id_param)
+        if not aula_id:
+            raise AppError(400, "Identificador de aula inválido.")
+        if not user.get("esAdministrador"):
+            aulas = await docente_repository.find_aulas_assigned_to_docente(
+                int(user["docenteId"])
+            )
+            if not any(a["id"] == aula_id for a in aulas):
+                raise AppError(403, "No tienes permisos sobre el aula solicitada.")
+
+    return await docente_repository.get_reportes_docente(
+        docente_id=int(user["docenteId"]),
+        es_administrador=bool(user.get("esAdministrador")),
+        aula_id=aula_id,
+    )
+

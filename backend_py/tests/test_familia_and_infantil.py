@@ -245,6 +245,7 @@ def test_familia_privacy_and_infantil_endpoints() -> None:
     finally:
         with psycopg.connect(build_conninfo(settings)) as conn, conn.cursor() as cur:
             if alumno_id:
+                cur.execute("DELETE FROM insignias_alumno WHERE alumno_id = %s", (alumno_id,))
                 cur.execute("DELETE FROM resultados_juegos WHERE alumno_id = %s", (alumno_id,))
                 cur.execute(
                     "DELETE FROM progreso_actividades_alumno WHERE alumno_id = %s",

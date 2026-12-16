@@ -341,3 +341,82 @@ async def close_active_matricula(alumno_id: int) -> bool:
             (alumno_id,),
         )
         return cur.rowcount > 0
+
+
+async def list_personal_dece() -> list[dict[str, Any]]:
+    sql = """
+        SELECT pd.id, pd.usuario_id, pd.cargo, pd.activo AS dece_activo,
+               u.correo, u.nombres, u.apellidos, u.activo AS usuario_activo, u.ultimo_acceso
+        FROM personal_dece pd
+        INNER JOIN usuarios u ON u.id = pd.usuario_id
+        ORDER BY u.apellidos ASC, u.nombres ASC
+    """
+    async with get_connection() as conn:
+        cur = await conn.execute(sql)
+        return await cur.fetchall()
+
+
+async def find_personal_dece_by_id(personal_dece_id: int) -> dict[str, Any] | None:
+    sql = """
+        SELECT pd.id, pd.usuario_id, pd.cargo, pd.activo AS dece_activo,
+               u.correo, u.nombres, u.apellidos, u.activo AS usuario_activo
+        FROM personal_dece pd
+        INNER JOIN usuarios u ON u.id = pd.usuario_id
+        WHERE pd.id = %s
+        LIMIT 1
+    """
+    async with get_connection() as conn:
+        cur = await conn.execute(sql, (personal_dece_id,))
+        return await cur.fetchone()
+
+
+async def create_personal_dece(
+    correo: str, password_hash: str, nombres: str, apellidos: str, cargo: str
+) -> int:
+    async with transaction() as conn:
+        role_cur = await conn.execute("SELECT id FROM roles WHERE codigo = 'DECE' LIMIT 1")
+        role_row = await role_cur.fetchone()
+        if not role_row:
+            raise RuntimeError("El rol DECE no existe en el catálogo.")
+
+        user_cur = await conn.execute(
+            """
+            INSERT INTO usuarios (rol_id, correo, password_hash, nombres, apellidos, activo)
+            VALUES (%s, %s, %s, %s, %s, TRUE)
+            RETURNING id
+            """,
+            (role_row["id"], correo, password_hash, nombres, apellidos),
+        )
+        usuario_id = (await user_cur.fetchone())["id"]
+
+        dece_cur = await conn.execute(
+            """
+            INSERT INTO personal_dece (usuario_id, cargo, activo)
+            VALUES (%s, %s, TRUE)
+            RETURNING id
+            """,
+            (usuario_id, cargo or "Orientación y Bienestar"),
+        )
+        return int((await dece_cur.fetchone())["id"])
+
+
+async def set_personal_dece_status(personal_dece_id: int, activo: bool) -> bool:
+    async with transaction() as conn:
+        cur = await conn.execute(
+            "SELECT usuario_id FROM personal_dece WHERE id = %s LIMIT 1",
+            (personal_dece_id,),
+        )
+        row = await cur.fetchone()
+        if not row:
+            return False
+
+        await conn.execute(
+            "UPDATE personal_dece SET activo = %s WHERE id = %s",
+            (bool(activo), personal_dece_id),
+        )
+        await conn.execute(
+            "UPDATE usuarios SET activo = %s WHERE id = %s",
+            (bool(activo), row["usuario_id"]),
+        )
+        return True
+

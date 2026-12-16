@@ -16,6 +16,8 @@ from app.schemas.docente import (
     DocenteCreateRequest,
     DocenteEstadoRequest,
     DocenteUpdateRequest,
+    PersonalDeceCreateRequest,
+    PersonalDeceEstadoRequest,
 )
 from app.services import admin_docente_service
 
@@ -128,3 +130,32 @@ async def toggle_alumno_status(alumnoId: str, payload: AlumnoEstadoRequest) -> d
 async def matricular_alumno(alumnoId: str, payload: AlumnoMatriculaRequest) -> dict[str, Any]:
     alumno = await admin_docente_service.matricular_alumno(alumnoId, payload)
     return ok_response(data={"alumno": alumno}, message="Matrícula actualizada correctamente.")
+
+
+@router.get("/dece")
+async def list_personal_dece() -> dict[str, Any]:
+    personal = await admin_docente_service.list_personal_dece()
+    return ok_response(data={"personalDece": personal})
+
+
+@router.post("/dece", status_code=201)
+async def create_personal_dece(payload: PersonalDeceCreateRequest) -> dict[str, Any]:
+    personal = await admin_docente_service.create_personal_dece(payload)
+    return ok_response(
+        data={"personalDece": personal},
+        message="Personal DECE registrado correctamente.",
+    )
+
+
+@router.patch("/dece/{personalDeceId}/estado")
+async def toggle_personal_dece_status(
+    personalDeceId: str, payload: PersonalDeceEstadoRequest
+) -> dict[str, Any]:
+    personal = await admin_docente_service.toggle_personal_dece_status(
+        personalDeceId, payload.activo
+    )
+    return ok_response(
+        data={"personalDece": personal},
+        message="Estado del personal DECE actualizado.",
+    )
+

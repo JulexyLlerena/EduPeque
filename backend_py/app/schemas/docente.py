@@ -161,3 +161,27 @@ class AlumnoEstadoRequest(StrictSchema):
 class AlumnoMatriculaRequest(StrictSchema):
     model_config = ConfigDict(extra="ignore")
     aulaId: int | str | None = Field(default=None)
+
+
+class PersonalDeceCreateRequest(StrictSchema):
+    model_config = ConfigDict(extra="ignore", str_strip_whitespace=True)
+
+    nombres: str = Field(..., min_length=2, max_length=100)
+    apellidos: str = Field(..., min_length=2, max_length=100)
+    correo: str = Field(..., min_length=3, max_length=150)
+    password: str = Field(..., min_length=8, max_length=72)
+    cargo: str | None = Field(default="Orientación y Bienestar", min_length=2, max_length=100)
+
+    @field_validator("correo")
+    @classmethod
+    def check_email(cls, v: str) -> str:
+        cleaned = v.strip().lower()
+        if not is_valid_email(cleaned):
+            raise ValueError("Ingresa un correo electrónico válido (máximo 150 caracteres).")
+        return cleaned
+
+
+class PersonalDeceEstadoRequest(StrictSchema):
+    model_config = ConfigDict(extra="ignore")
+    activo: StrictBool
+

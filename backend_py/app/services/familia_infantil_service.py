@@ -1,15 +1,25 @@
+import csv
+import io
 import math
+import re
 from datetime import UTC, datetime
 from typing import Any
 
+from psycopg import errors as pg_errors
+
+from app.core.config import Settings
 from app.core.exceptions import AppError
+from app.core.security import build_session_payload, generate_session_id, hash_password
 from app.core.utils import INVITATION_CODE_REGEX, parse_iso_date, parse_positive_int
-from app.repositories import familia_infantil_repository
+from app.repositories import auth_repository, familia_infantil_repository
 from app.schemas.familia_infantil import (
     AvatarUpdateRequest,
+    RegistroFamiliarRequest,
     ResultadoJuegoRequest,
     VincularCodigoRequest,
 )
+
+MONTH_REGEX = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
 
 
 async def _ensure_representante_linked(user: dict[str, Any], alumno_id_param: str) -> int:
@@ -52,6 +62,58 @@ async def validar_codigo_familiar(codigo_param: str) -> dict[str, Any]:
     }
 
 
+async def registrar_familiar_y_vincular(
+    payload: RegistroFamiliarRequest, settings: Settings
+) -> tuple[dict[str, Any], str]:
+    pw_hash = hash_password(payload.password, rounds=12)
+    try:
+        reg = await familia_infantil_repository.register_representante_and_link(
+            correo=payload.correo,
+            password_hash=pw_hash,
+            nombres=payload.nombres,
+            apellidos=payload.apellidos,
+            telefono_contacto=payload.telefonoContacto,
+            codigo=payload.codigo,
+            parentesco=payload.parentesco,
+        )
+    except pg_errors.UniqueViolation as exc:
+        raise AppError(409, "Ya existe un usuario registrado con ese correo electrónico.") from exc
+
+    user_row = await auth_repository.find_user_by_id_with_profiles(reg["usuario_id"])
+    public_user = {
+        "id": user_row["id"],
+        "correo": user_row["correo"],
+        "nombres": user_row["nombres"],
+        "apellidos": user_row["apellidos"],
+        "rol": user_row["rol"],
+        "docenteId": None,
+        "esAdministrador": False,
+        "especialidad": None,
+        "personalDeceId": None,
+        "representanteId": reg["representante_id"],
+    }
+    session_user = {
+        "id": user_row["id"],
+        "rol": "REPRESENTANTE",
+        "docenteId": None,
+        "esAdministrador": False,
+        "personalDeceId": None,
+        "representanteId": reg["representante_id"],
+    }
+    sid = generate_session_id()
+    sess_json, expire_at = build_session_payload(session_user, settings, remember_me=False)
+    await auth_repository.create_session(sid, sess_json, expire_at)
+
+    hijos = await familia_infantil_repository.list_hijos_vinculados(reg["representante_id"])
+    hijo = next((h for h in hijos if h["id"] == reg["alumno_id"]), None)
+    return {
+        "user": public_user,
+        "vinculacionId": reg["vinculacion_id"],
+        "alumnoId": reg["alumno_id"],
+        "alumno": hijo,
+    }, sid
+
+
 async def vincular_hijo(user: dict[str, Any], payload: VincularCodigoRequest) -> dict[str, Any]:
     representante_id = user.get("representanteId")
     if not representante_id:
@@ -74,9 +136,20 @@ async def listar_hijos(user: dict[str, Any]) -> list[dict[str, Any]]:
     return await familia_infantil_repository.list_hijos_vinculados(int(representante_id))
 
 
-async def get_resumen_hijo(user: dict[str, Any], alumno_id_param: str) -> dict[str, Any]:
+async def get_categorias() -> list[dict[str, Any]]:
+    return await familia_infantil_repository.list_categorias_activas()
+
+
+async def get_resumen_hijo(
+    user: dict[str, Any], alumno_id_param: str, mes_param: str | None = None
+) -> dict[str, Any]:
     alumno_id = await _ensure_representante_linked(user, alumno_id_param)
-    return await familia_infantil_repository.get_resumen_alumno_familiar(alumno_id)
+    clean_mes = None
+    if mes_param and mes_param.strip():
+        clean_mes = mes_param.strip()
+        if not MONTH_REGEX.match(clean_mes):
+            raise AppError(400, "El filtro de mes debe tener formato YYYY-MM.")
+    return await familia_infantil_repository.get_resumen_alumno_familiar(alumno_id, mes=clean_mes)
 
 
 async def get_historial_hijo(
@@ -128,6 +201,36 @@ async def get_historial_hijo(
     }
 
 
+async def generar_reporte_hijo(
+    user: dict[str, Any], alumno_id_param: str, formato: str = "json"
+) -> dict[str, Any] | str:
+    alumno_id = await _ensure_representante_linked(user, alumno_id_param)
+    reporte = await familia_infantil_repository.get_reporte_familiar_completo(alumno_id)
+
+    clean_fmt = (formato or "json").strip().lower()
+    if clean_fmt not in {"json", "csv"}:
+        raise AppError(400, "El formato del reporte debe ser json o csv.")
+
+    if clean_fmt == "json":
+        return reporte
+
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(["Fecha", "Categoria", "Puntaje", "Observacion", "Docente"])
+    for reg in reporte["registros"]:
+        fecha = reg["fecha_registro"].isoformat() if reg.get("fecha_registro") else ""
+        writer.writerow(
+            [
+                fecha,
+                reg.get("categoria_nombre") or "",
+                reg.get("puntaje") or "",
+                reg.get("observacion") or "",
+                reg.get("docente_nombre") or "",
+            ]
+        )
+    return buf.getvalue()
+
+
 async def get_aventura(user: dict[str, Any], alumno_id_param: str) -> dict[str, Any]:
     alumno_id = await _ensure_representante_linked(user, alumno_id_param)
     return await familia_infantil_repository.get_aventura_infantil(alumno_id)
@@ -145,6 +248,20 @@ async def actualizar_avatar(
     return {"alumno": updated}
 
 
+async def iniciar_mision(
+    user: dict[str, Any], alumno_id_param: str, actividad_id_param: str
+) -> dict[str, Any]:
+    alumno_id = await _ensure_representante_linked(user, alumno_id_param)
+    actividad_id = parse_positive_int(actividad_id_param)
+    if not actividad_id:
+        raise AppError(400, "Identificador de misión inválido.")
+
+    res = await familia_infantil_repository.iniciar_mision_infantil(alumno_id, actividad_id)
+    if not res:
+        raise AppError(404, "Misión infantil no encontrada o inactiva.")
+    return res
+
+
 async def completar_mision(
     user: dict[str, Any], alumno_id_param: str, actividad_id_param: str
 ) -> dict[str, Any]:
@@ -157,6 +274,13 @@ async def completar_mision(
     if not res:
         raise AppError(404, "Misión infantil no encontrada o inactiva.")
     return res
+
+
+async def listar_resultados_juegos(
+    user: dict[str, Any], alumno_id_param: str
+) -> list[dict[str, Any]]:
+    alumno_id = await _ensure_representante_linked(user, alumno_id_param)
+    return await familia_infantil_repository.list_resultados_juegos(alumno_id)
 
 
 async def guardar_resultado_juego(

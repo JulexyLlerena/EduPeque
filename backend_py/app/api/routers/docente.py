@@ -116,3 +116,13 @@ async def validar_codigo(
 ) -> dict[str, Any]:
     data = await docente_service.validar_codigo_vinculacion(user=user, codigo_param=codigo)
     return ok_response(data=data)
+
+
+@router.get("/reportes")
+async def get_reportes(
+    user: dict[str, Any] = Depends(require_role("DOCENTE")),
+    aulaId: str | None = Query(default=None),
+) -> dict[str, Any]:
+    data = await docente_service.get_reportes(user=user, aula_id_param=aulaId)
+    return ok_response(data=data)
+
