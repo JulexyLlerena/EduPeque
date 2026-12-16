@@ -5,7 +5,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from app.api.routers import auth, health
+from app.api.routers import auth, dece, docente, docente_admin, familia, health, infantil
 from app.core.config import FRONTEND_DIR, Settings, get_settings
 from app.core.database import close_pool, open_pool
 from app.core.exceptions import register_exception_handlers
@@ -45,6 +45,11 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
 
     app.include_router(health.router, prefix="/api")
     app.include_router(auth.router, prefix="/api")
+    app.include_router(docente.router, prefix="/api")
+    app.include_router(docente_admin.router, prefix="/api")
+    app.include_router(dece.router, prefix="/api")
+    app.include_router(familia.router, prefix="/api")
+    app.include_router(infantil.router, prefix="/api")
 
     if FRONTEND_DIR.exists():
         app.mount("/", StaticFiles(directory=str(FRONTEND_DIR), html=True), name="frontend")
