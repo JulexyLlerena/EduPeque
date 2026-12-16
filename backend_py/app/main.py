@@ -5,10 +5,11 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from app.api.routers import health
+from app.api.routers import auth, health
 from app.core.config import FRONTEND_DIR, Settings, get_settings
 from app.core.database import close_pool, open_pool
 from app.core.exceptions import register_exception_handlers
+from app.core.security import SecurityAndCsrfMiddleware
 
 
 def create_app(settings_override: Settings | None = None) -> FastAPI:
@@ -31,6 +32,7 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
         lifespan=lifespan,
     )
 
+    app.add_middleware(SecurityAndCsrfMiddleware)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.allowed_origins,
@@ -42,6 +44,7 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
     register_exception_handlers(app)
 
     app.include_router(health.router, prefix="/api")
+    app.include_router(auth.router, prefix="/api")
 
     if FRONTEND_DIR.exists():
         app.mount("/", StaticFiles(directory=str(FRONTEND_DIR), html=True), name="frontend")
