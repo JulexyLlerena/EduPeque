@@ -30,11 +30,19 @@ def _error_payload(message: str, details: Any = None) -> dict[str, Any]:
 
 
 def _map_pg_error(exc: Exception) -> tuple[int, str] | None:
-    if isinstance(exc, pg_errors.UniqueViolation) or getattr(exc, "sqlstate", None) == "23505":
+    sqlstate = getattr(exc, "sqlstate", None)
+    diag = getattr(exc, "diag", None)
+    primary_msg = getattr(diag, "message_primary", None) if diag else None
+
+    if sqlstate == "EP404":
+        return 404, primary_msg or "Recurso no encontrado."
+    if sqlstate == "EP409":
+        return 409, primary_msg or "Conflicto con el estado actual del recurso."
+    if isinstance(exc, pg_errors.UniqueViolation) or sqlstate == "23505":
         return 409, "Ya existe un registro con ese valor único."
-    if isinstance(exc, pg_errors.ForeignKeyViolation) or getattr(exc, "sqlstate", None) == "23503":
+    if isinstance(exc, pg_errors.ForeignKeyViolation) or sqlstate == "23503":
         return 400, "El recurso relacionado especificado no existe."
-    if getattr(exc, "sqlstate", None) in PG_BAD_REQUEST_SQLSTATES:
+    if sqlstate in PG_BAD_REQUEST_SQLSTATES:
         return 400, "Uno o más campos exceden la longitud permitida o tienen formato inválido."
     return None
 
