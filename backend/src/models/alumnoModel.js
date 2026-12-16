@@ -2,9 +2,9 @@ const { getPool, withTransaction } = require('../config/database');
 
 async function findByIdWithAula(alumnoId) {
   const pool = getPool();
-  const [rows] = await pool.query(
+  const { rows } = await pool.query(
     `SELECT al.id, al.nombres, al.apellidos, al.fecha_nacimiento,
-            TIMESTAMPDIFF(YEAR, al.fecha_nacimiento, CURDATE()) AS edad,
+            EXTRACT(YEAR FROM AGE(CURRENT_DATE, al.fecha_nacimiento))::INT AS edad,
             al.avatar_codigo, al.nivel_explorador, al.puntos_aventura, al.activo,
             m.id AS matricula_id, m.aula_id, m.fecha_matricula,
             au.nombre AS aula_nombre, au.nivel AS aula_nivel, au.periodo_lectivo,
@@ -15,7 +15,7 @@ async function findByIdWithAula(alumnoId) {
      FROM alumnos al
      LEFT JOIN matriculas m ON m.alumno_id = al.id AND m.estado = 'ACTIVA'
      LEFT JOIN aulas au ON au.id = m.aula_id AND au.activa = TRUE
-     WHERE al.id = ?
+     WHERE al.id = $1
      LIMIT 1`,
     [alumnoId]
   );
@@ -24,13 +24,13 @@ async function findByIdWithAula(alumnoId) {
 
 async function isAlumnoInDocenteAulas(docenteId, alumnoId) {
   const pool = getPool();
-  const [rows] = await pool.query(
+  const { rows } = await pool.query(
     `SELECT al.id
      FROM alumnos al
      INNER JOIN matriculas m ON m.alumno_id = al.id AND m.estado = 'ACTIVA'
      INNER JOIN aulas a ON a.id = m.aula_id AND a.activa = TRUE
      INNER JOIN asignaciones_docente ad ON ad.aula_id = a.id AND ad.activo = TRUE
-     WHERE al.id = ? AND al.activo = TRUE AND ad.docente_id = ?
+     WHERE al.id = $1 AND al.activo = TRUE AND ad.docente_id = $2
      LIMIT 1`,
     [alumnoId, docenteId]
   );
@@ -39,12 +39,12 @@ async function isAlumnoInDocenteAulas(docenteId, alumnoId) {
 
 async function findAlumnosByAula({ aulaId, search = '', filtro = 'todos', page = 1, pageSize = 6 }) {
   const pool = getPool();
-  const whereClauses = ['m.aula_id = ?', "m.estado = 'ACTIVA'", 'al.activo = TRUE'];
   const params = [aulaId];
+  const whereClauses = ['m.aula_id = $1', "m.estado = 'ACTIVA'", 'al.activo = TRUE'];
 
   if (search) {
-    whereClauses.push("(CONCAT(al.nombres, ' ', al.apellidos) LIKE ?)");
     params.push(`%${search}%`);
+    whereClauses.push(`CONCAT(al.nombres, ' ', al.apellidos) ILIKE $${params.length}`);
   }
 
   if (filtro === 'seguimiento') {
@@ -60,7 +60,7 @@ async function findAlumnosByAula({ aulaId, search = '', filtro = 'todos', page =
   const whereSql = whereClauses.join(' AND ');
   const offset = (page - 1) * pageSize;
 
-  const [countRows] = await pool.query(
+  const { rows: countRows } = await pool.query(
     `SELECT COUNT(DISTINCT al.id) AS total
      FROM alumnos al
      INNER JOIN matriculas m ON m.alumno_id = al.id
@@ -68,9 +68,12 @@ async function findAlumnosByAula({ aulaId, search = '', filtro = 'todos', page =
     params
   );
 
-  const [rows] = await pool.query(
+  const limitParam = params.length + 1;
+  const offsetParam = params.length + 2;
+
+  const { rows } = await pool.query(
     `SELECT al.id, al.nombres, al.apellidos, al.fecha_nacimiento,
-            TIMESTAMPDIFF(YEAR, al.fecha_nacimiento, CURDATE()) AS edad,
+            EXTRACT(YEAR FROM AGE(CURRENT_DATE, al.fecha_nacimiento))::INT AS edad,
             al.avatar_codigo,
             COUNT(rc.id) AS total_registros,
             EXISTS (
@@ -83,7 +86,7 @@ async function findAlumnosByAula({ aulaId, search = '', filtro = 'todos', page =
      WHERE ${whereSql}
      GROUP BY al.id, al.nombres, al.apellidos, al.fecha_nacimiento, al.avatar_codigo
      ORDER BY al.apellidos ASC, al.nombres ASC
-     LIMIT ? OFFSET ?`,
+     LIMIT $${limitParam} OFFSET $${offsetParam}`,
     [...params, pageSize, offset]
   );
 
@@ -95,9 +98,9 @@ async function findAlumnosByAula({ aulaId, search = '', filtro = 'todos', page =
 
 async function findAllForAdmin() {
   const pool = getPool();
-  const [rows] = await pool.query(
+  const { rows } = await pool.query(
     `SELECT al.id, al.nombres, al.apellidos, al.fecha_nacimiento,
-            TIMESTAMPDIFF(YEAR, al.fecha_nacimiento, CURDATE()) AS edad,
+            EXTRACT(YEAR FROM AGE(CURRENT_DATE, al.fecha_nacimiento))::INT AS edad,
             al.avatar_codigo, al.activo,
             m.id AS matricula_id, m.aula_id, m.fecha_matricula, m.estado AS matricula_estado,
             au.nombre AS aula_nombre, au.nivel AS aula_nivel, au.activa AS aula_activa
@@ -116,19 +119,20 @@ async function createAlumnoWithMatricula({
   avatarCodigo = 'menta',
   aulaId
 }) {
-  return withTransaction(async (connection) => {
-    const [alumnoRes] = await connection.query(
+  return withTransaction(async (client) => {
+    const alumnoRes = await client.query(
       `INSERT INTO alumnos (nombres, apellidos, fecha_nacimiento, avatar_codigo, activo)
-       VALUES (?, ?, ?, ?, TRUE)`,
+       VALUES ($1, $2, $3, $4, TRUE)
+       RETURNING id`,
       [nombres, apellidos, fechaNacimiento, avatarCodigo]
     );
 
-    const alumnoId = alumnoRes.insertId;
+    const alumnoId = alumnoRes.rows[0].id;
 
     if (aulaId) {
-      await connection.query(
+      await client.query(
         `INSERT INTO matriculas (alumno_id, aula_id, fecha_matricula, estado)
-         VALUES (?, ?, CURDATE(), 'ACTIVA')`,
+         VALUES ($1, $2, CURRENT_DATE, 'ACTIVA')`,
         [alumnoId, aulaId]
       );
     }
@@ -139,25 +143,25 @@ async function createAlumnoWithMatricula({
 
 async function updateAlumno(alumnoId, { nombres, apellidos, fechaNacimiento, avatarCodigo }) {
   const pool = getPool();
-  const [res] = await pool.query(
+  const res = await pool.query(
     `UPDATE alumnos
-     SET nombres = ?, apellidos = ?, fecha_nacimiento = ?, avatar_codigo = ?
-     WHERE id = ?`,
+     SET nombres = $1, apellidos = $2, fecha_nacimiento = $3, avatar_codigo = $4
+     WHERE id = $5`,
     [nombres, apellidos, fechaNacimiento, avatarCodigo || 'menta', alumnoId]
   );
-  return res.affectedRows > 0;
+  return res.rowCount > 0;
 }
 
 async function setAlumnoStatus(alumnoId, activo) {
   const pool = getPool();
-  const [res] = await pool.query('UPDATE alumnos SET activo = ? WHERE id = ?', [Boolean(activo), alumnoId]);
-  return res.affectedRows > 0;
+  const res = await pool.query('UPDATE alumnos SET activo = $1 WHERE id = $2', [Boolean(activo), alumnoId]);
+  return res.rowCount > 0;
 }
 
 async function upsertActiveMatricula(alumnoId, aulaId) {
-  return withTransaction(async (connection) => {
-    const [activeRows] = await connection.query(
-      "SELECT id, aula_id FROM matriculas WHERE alumno_id = ? AND estado = 'ACTIVA' LIMIT 1",
+  return withTransaction(async (client) => {
+    const { rows: activeRows } = await client.query(
+      "SELECT id, aula_id FROM matriculas WHERE alumno_id = $1 AND estado = 'ACTIVA' LIMIT 1",
       [alumnoId]
     );
 
@@ -165,28 +169,29 @@ async function upsertActiveMatricula(alumnoId, aulaId) {
       return activeRows[0].id;
     }
 
-    await connection.query(
-      "UPDATE matriculas SET estado = 'FINALIZADA' WHERE alumno_id = ? AND estado = 'ACTIVA'",
+    await client.query(
+      "UPDATE matriculas SET estado = 'FINALIZADA' WHERE alumno_id = $1 AND estado = 'ACTIVA'",
       [alumnoId]
     );
 
-    const [res] = await connection.query(
+    const res = await client.query(
       `INSERT INTO matriculas (alumno_id, aula_id, fecha_matricula, estado)
-       VALUES (?, ?, CURDATE(), 'ACTIVA')`,
+       VALUES ($1, $2, CURRENT_DATE, 'ACTIVA')
+       RETURNING id`,
       [alumnoId, aulaId]
     );
 
-    return res.insertId;
+    return res.rows[0].id;
   });
 }
 
 async function closeActiveMatricula(alumnoId) {
   const pool = getPool();
-  const [res] = await pool.query(
-    "UPDATE matriculas SET estado = 'FINALIZADA' WHERE alumno_id = ? AND estado = 'ACTIVA'",
+  const res = await pool.query(
+    "UPDATE matriculas SET estado = 'FINALIZADA' WHERE alumno_id = $1 AND estado = 'ACTIVA'",
     [alumnoId]
   );
-  return res.affectedRows > 0;
+  return res.rowCount > 0;
 }
 
 module.exports = {

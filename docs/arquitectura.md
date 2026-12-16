@@ -22,12 +22,12 @@ Este documento define la arquitectura técnica del sistema **EduPeque** bajo un 
 |  [Controllers] -> Validación de entrada y respuestas JSON         |
 |  [Services]    -> Reglas de negocio (ej. derivación al DECE,      |
 |                   visibilidad familiar, códigos de invitación)    |
-|  [Models]      -> Consultas SQL parametrizadas vía mysql2         |
+|  [Models]      -> Consultas SQL parametrizadas vía pg (`node-postgres`) |
 +---------------------------------+---------------------------------+
-                                  | TCP / Pool mysql2
+                                  | TCP / Pool pg
                                   v
 +-------------------------------------------------------------------+
-|                MYSQL COMMUNITY EDITION (edupeque_db)              |
+|                   POSTGRESQL 17 (edupeque)                        |
 |   Única base de datos relacional compartida por los 4 módulos     |
 +-------------------------------------------------------------------+
 ```
@@ -52,7 +52,7 @@ El frontend se construye sin frameworks externos (Vanilla JS + HTML5 + CSS3), or
 - **`frontend/assets/img/` y `frontend/assets/fonts/`**:
   - Ilustraciones locales (Lumo, avatares infantiles, escena de bienvenida) y tipografía local sin dependencias de CDNs de pago.
 
-**Principio de almacenamiento:** No se utilizará `localStorage` como sustituto de la base de datos. Toda información de alumnos, conductas, avatares, logros y sesiones reales residirá en MySQL y en la sesión HTTP-only del servidor.
+**Principio de almacenamiento:** No se utilizará `localStorage` como sustituto de la base de datos. Toda información de alumnos, conductas, avatares, logros y sesiones reales residirá en PostgreSQL y en la sesión HTTP-only del servidor.
 
 ---
 
@@ -62,8 +62,8 @@ Se adopta una **arquitectura en capas (Routes → Controllers → Services → M
 
 - **`config/`**:
   - `env.js`: carga y validación de variables de entorno (`.env`).
-  - `database.js`: pool de conexiones `mysql2/promise` con manejo de errores y cierre limpio.
-  - `session.js`: configuración de sesiones seguras en servidor (cookies `HttpOnly`, `SameSite=Lax`, persistidas en MySQL mediante almacén open-source como `express-mysql-session`).
+  - `database.js`: pool de conexiones `pg` (`Pool`) con manejo de errores, mapeo de tipos `DATE` y `BIGINT`, y cierre limpio.
+  - `session.js`: configuración de sesiones seguras en servidor (cookies `HttpOnly`, `SameSite=Lax`, persistidas en PostgreSQL mediante almacén open-source `connect-pg-simple`).
 - **`middleware/`**:
   - `authMiddleware.js`: valida que exista una sesión autenticada.
   - `roleMiddleware.js`: aplica **Control de Acceso Basado en Roles (RBAC)** (`docente`, `representante`, `dece`) y valida pertenencia de datos (por ejemplo, que un representante solo acceda a los hijos vinculados a su cuenta y que nunca reciba observaciones internas del DECE).
@@ -79,7 +79,7 @@ Se adopta una **arquitectura en capas (Routes → Controllers → Services → M
   - *Regla de derivación automática al DECE:* al guardar un registro de conducta marcado para seguimiento, el servicio crea o actualiza el caso DECE dentro de una transacción SQL.
   - *Regla de aislamiento de privacidad:* las consultas orientadas al módulo familiar excluyen explícitamente `observaciones_dece`.
   - *Regla de vinculación por código:* valida unicidad, vigencia y uso único del código de 8 caracteres.
-- **`models/`**: repositorios SQL que ejecutan consultas preparadas (`?`) con `mysql2`.
+- **`models/`**: repositorios SQL que ejecutan consultas preparadas (`$1, $2, ...`) con `pg`.
 - **`utils/`**: formateadores de fechas, validadores, generador criptográfico de códigos de invitación (`crypto.randomBytes`) y utilidades de hashing de contraseñas (`bcrypt` / `argon2`).
 
 ---
@@ -87,13 +87,13 @@ Se adopta una **arquitectura en capas (Routes → Controllers → Services → M
 ## 4. Seguridad, autenticación y control de acceso
 
 1. **Contraseñas:** Almacenadas exclusivamente como hashes con sal criptográfica (`bcrypt` o `argon2`), nunca en texto plano ni reversibles.
-2. **Sesiones:** Cookies `HttpOnly` firmadas, respaldadas en tabla de sesiones de MySQL, con expiración configurable.
+2. **Sesiones:** Cookies `HttpOnly` firmadas, respaldadas en tabla `sessions` de PostgreSQL, con expiración configurable.
 3. **Autorización por rol y propiedad del recurso:**
    - Un **docente** solo gestiona aulas y alumnos asignados.
    - Un **representante** solo consulta información de alumnos vinculados en `vinculaciones_familiares`, sin acceso a notas internas del DECE.
    - El **personal DECE** accede a los casos derivados y gestiona observaciones internas confidenciales.
    - El **módulo infantil** opera únicamente sobre el perfil autorizado del alumno correspondiente, sin exponer datos administrativos ni observaciones de adultos.
-4. **Prevención de vulnerabilidades comunes:** Consultas parametrizadas en `mysql2`, sanitización/escape de salidas en el DOM (evitando `innerHTML` con texto ingresado por usuarios) y validación estricta de entradas en backend.
+4. **Prevención de vulnerabilidades comunes:** Consultas parametrizadas en `pg`, sanitización/escape de salidas en el DOM (evitando `innerHTML` con texto ingresado por usuarios) y validación estricta de entradas en backend.
 
 ---
 

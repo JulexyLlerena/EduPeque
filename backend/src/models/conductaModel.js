@@ -2,7 +2,7 @@ const { getPool, withTransaction } = require('../config/database');
 
 async function listCategoriasActivas() {
   const pool = getPool();
-  const [rows] = await pool.query(
+  const { rows } = await pool.query(
     'SELECT id, nombre, descripcion FROM categorias_conducta WHERE activa = TRUE ORDER BY id ASC'
   );
   return rows;
@@ -10,21 +10,21 @@ async function listCategoriasActivas() {
 
 async function getAulaKpis(aulaId) {
   const pool = getPool();
-  const [rows] = await pool.query(
+  const { rows } = await pool.query(
     `SELECT
        (SELECT COUNT(DISTINCT m.alumno_id)
         FROM matriculas m
         INNER JOIN alumnos al ON al.id = m.alumno_id
-        WHERE m.aula_id = ? AND m.estado = 'ACTIVA' AND al.activo = TRUE) AS alumnos_en_aula,
+        WHERE m.aula_id = $1 AND m.estado = 'ACTIVA' AND al.activo = TRUE) AS alumnos_en_aula,
        (SELECT COUNT(*)
         FROM registros_conducta rc
-        WHERE rc.aula_id = ? AND DATE(rc.fecha_registro) = CURDATE()) AS registros_hoy,
+        WHERE rc.aula_id = $1 AND rc.fecha_registro::DATE = CURRENT_DATE) AS registros_hoy,
        (SELECT COUNT(DISTINCT sd.alumno_id)
         FROM seguimientos_dece sd
         INNER JOIN matriculas m ON m.alumno_id = sd.alumno_id AND m.estado = 'ACTIVA'
         INNER JOIN alumnos al ON al.id = m.alumno_id AND al.activo = TRUE
-        WHERE m.aula_id = ? AND sd.estado IN ('PENDIENTE_REVISION', 'EN_ACOMPANAMIENTO')) AS en_seguimiento`,
-    [aulaId, aulaId, aulaId]
+        WHERE m.aula_id = $1 AND sd.estado IN ('PENDIENTE_REVISION', 'EN_ACOMPANAMIENTO')) AS en_seguimiento`,
+    [aulaId]
   );
 
   const row = rows[0] || {};
@@ -45,11 +45,12 @@ async function createRegistroConducta({
   requiereSeguimientoDece,
   fechaRegistro
 }) {
-  return withTransaction(async (connection) => {
-    const [res] = await connection.query(
+  return withTransaction(async (client) => {
+    const res = await client.query(
       `INSERT INTO registros_conducta
        (alumno_id, aula_id, docente_id, categoria_id, puntaje, observacion, requiere_seguimiento_dece, fecha_registro)
-       VALUES (?, ?, ?, ?, ?, ?, ?, COALESCE(?, NOW()))`,
+       VALUES ($1, $2, $3, $4, $5, $6, $7, COALESCE($8::timestamptz, NOW()))
+       RETURNING id`,
       [
         alumnoId,
         aulaId,
@@ -62,25 +63,25 @@ async function createRegistroConducta({
       ]
     );
 
-    const registroId = res.insertId;
+    const registroId = res.rows[0].id;
 
     if (requiereSeguimientoDece) {
-      const [existingCases] = await connection.query(
+      const { rows: existingCases } = await client.query(
         `SELECT id FROM seguimientos_dece
-         WHERE alumno_id = ? AND estado IN ('PENDIENTE_REVISION', 'EN_ACOMPANAMIENTO')
+         WHERE alumno_id = $1 AND estado IN ('PENDIENTE_REVISION', 'EN_ACOMPANAMIENTO')
          LIMIT 1`,
         [alumnoId]
       );
 
       if (existingCases.length > 0) {
-        await connection.query(
-          'UPDATE seguimientos_dece SET ultimo_registro_id = ? WHERE id = ?',
+        await client.query(
+          'UPDATE seguimientos_dece SET ultimo_registro_id = $1 WHERE id = $2',
           [registroId, existingCases[0].id]
         );
       } else {
-        await connection.query(
+        await client.query(
           `INSERT INTO seguimientos_dece (alumno_id, ultimo_registro_id, estado)
-           VALUES (?, ?, 'PENDIENTE_REVISION')`,
+           VALUES ($1, $2, 'PENDIENTE_REVISION')`,
           [alumnoId, registroId]
         );
       }
@@ -99,26 +100,26 @@ async function getHistorialAlumno({
   pageSize = 4
 }) {
   const pool = getPool();
-  const whereClauses = ['rc.alumno_id = ?'];
   const params = [alumnoId];
+  const whereClauses = ['rc.alumno_id = $1'];
 
   if (fechaInicio) {
-    whereClauses.push('DATE(rc.fecha_registro) >= ?');
     params.push(fechaInicio);
+    whereClauses.push(`rc.fecha_registro::DATE >= $${params.length}::DATE`);
   }
   if (fechaFin) {
-    whereClauses.push('DATE(rc.fecha_registro) <= ?');
     params.push(fechaFin);
+    whereClauses.push(`rc.fecha_registro::DATE <= $${params.length}::DATE`);
   }
   if (categoriaId) {
-    whereClauses.push('rc.categoria_id = ?');
     params.push(categoriaId);
+    whereClauses.push(`rc.categoria_id = $${params.length}`);
   }
 
   const whereSql = whereClauses.join(' AND ');
   const offset = (page - 1) * pageSize;
 
-  const [kpiRows] = await pool.query(
+  const { rows: kpiRows } = await pool.query(
     `SELECT
        COUNT(*) AS registros_totales,
        AVG(rc.puntaje) AS promedio_periodo,
@@ -128,7 +129,10 @@ async function getHistorialAlumno({
     params
   );
 
-  const [rows] = await pool.query(
+  const limitParam = params.length + 1;
+  const offsetParam = params.length + 2;
+
+  const { rows } = await pool.query(
     `SELECT rc.id, rc.puntaje, rc.observacion, rc.requiere_seguimiento_dece, rc.fecha_registro,
             cc.id AS categoria_id, cc.nombre AS categoria_nombre,
             CONCAT(u.nombres, ' ', u.apellidos) AS docente_nombre
@@ -138,7 +142,7 @@ async function getHistorialAlumno({
      INNER JOIN usuarios u ON u.id = d.usuario_id
      WHERE ${whereSql}
      ORDER BY rc.fecha_registro DESC, rc.id DESC
-     LIMIT ? OFFSET ?`,
+     LIMIT $${limitParam} OFFSET $${offsetParam}`,
     [...params, pageSize, offset]
   );
 

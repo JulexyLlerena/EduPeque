@@ -1,6 +1,6 @@
 # Análisis del Prototipo Visual — EduPeque (14 páginas)
 
-Este documento recoge el análisis exhaustivo de las **14 pantallas** contenidas en el prototipo visual de EduPeque, detallando su propósito, estructura visual, componentes de interfaz, navegación, relaciones entre módulos y requerimientos de persistencia en MySQL.
+Este documento recoge el análisis exhaustivo de las **14 pantallas** contenidas en el prototipo visual de EduPeque, detallando su propósito, estructura visual, componentes de interfaz, navegación, relaciones entre módulos y requerimientos de persistencia en PostgreSQL.
 
 ---
 

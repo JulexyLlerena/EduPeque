@@ -111,19 +111,21 @@ async function runDeceTests() {
 
     let currentMockRole = 'DOCENTE';
     database.getPool = () => ({
-      query: async () => [[
-        {
-          id: 30,
-          correo: 'dece@test.local',
-          nombres: 'Lucía',
-          apellidos: 'Vega',
-          activo: 1,
-          rol: currentMockRole,
-          docente_id: currentMockRole === 'DOCENTE' ? 2 : null,
-          es_administrador: 0,
-          docente_activo: currentMockRole === 'DOCENTE' ? 1 : null
-        }
-      ]]
+      query: async () => ({
+        rows: [
+          {
+            id: 30,
+            correo: 'dece@test.local',
+            nombres: 'Lucía',
+            apellidos: 'Vega',
+            activo: true,
+            rol: currentMockRole,
+            docente_id: currentMockRole === 'DOCENTE' ? 2 : null,
+            es_administrador: false,
+            docente_activo: currentMockRole === 'DOCENTE' ? true : null
+          }
+        ]
+      })
     });
 
     deceModel.getKpis = async () => ({ casosActivos: 1, pendienteRevision: 1, enAcompanamiento: 0 });

@@ -11,8 +11,8 @@ async function expireOutdatedCodes() {
 
 async function existsByCode(codigo) {
   const pool = getPool();
-  const [rows] = await pool.query(
-    'SELECT id FROM codigos_invitacion WHERE codigo = ? LIMIT 1',
+  const { rows } = await pool.query(
+    'SELECT id FROM codigos_invitacion WHERE codigo = $1 LIMIT 1',
     [codigo]
   );
   return rows.length > 0;
@@ -20,20 +20,21 @@ async function existsByCode(codigo) {
 
 async function createCode({ codigo, alumnoId, docenteId, fechaExpiracion }) {
   const pool = getPool();
-  const [res] = await pool.query(
+  const res = await pool.query(
     `INSERT INTO codigos_invitacion (codigo, alumno_id, generado_por_docente_id, estado, fecha_expiracion)
-     VALUES (?, ?, ?, 'ACTIVO', ?)`,
+     VALUES ($1, $2, $3, 'ACTIVO', $4)
+     RETURNING id`,
     [codigo, alumnoId, docenteId, fechaExpiracion]
   );
-  return res.insertId;
+  return res.rows[0].id;
 }
 
 async function findById(codigoId) {
   const pool = getPool();
-  const [rows] = await pool.query(
+  const { rows } = await pool.query(
     `SELECT id, codigo, alumno_id, generado_por_docente_id, estado, fecha_expiracion, fecha_uso, created_at
      FROM codigos_invitacion
-     WHERE id = ?
+     WHERE id = $1
      LIMIT 1`,
     [codigoId]
   );
@@ -43,12 +44,12 @@ async function findById(codigoId) {
 async function findByCode(codigo) {
   await expireOutdatedCodes();
   const pool = getPool();
-  const [rows] = await pool.query(
+  const { rows } = await pool.query(
     `SELECT ci.id, ci.codigo, ci.alumno_id, ci.estado, ci.fecha_expiracion, ci.fecha_uso,
             al.nombres AS alumno_nombres, al.apellidos AS alumno_apellidos
      FROM codigos_invitacion ci
      INNER JOIN alumnos al ON al.id = ci.alumno_id
-     WHERE ci.codigo = ?
+     WHERE ci.codigo = $1
      LIMIT 1`,
     [codigo]
   );
@@ -62,23 +63,23 @@ async function listForDocente({ docenteId, esAdministrador = false, alumnoId = n
   const params = [];
 
   if (!esAdministrador) {
+    params.push(docenteId);
     whereClauses.push(
       `EXISTS (
         SELECT 1
         FROM matriculas m
         INNER JOIN asignaciones_docente ad ON ad.aula_id = m.aula_id AND ad.activo = TRUE
-        WHERE m.alumno_id = ci.alumno_id AND m.estado = 'ACTIVA' AND ad.docente_id = ?
+        WHERE m.alumno_id = ci.alumno_id AND m.estado = 'ACTIVA' AND ad.docente_id = $${params.length}
       )`
     );
-    params.push(docenteId);
   }
 
   if (alumnoId) {
-    whereClauses.push('ci.alumno_id = ?');
     params.push(alumnoId);
+    whereClauses.push(`ci.alumno_id = $${params.length}`);
   }
 
-  const [rows] = await pool.query(
+  const { rows } = await pool.query(
     `SELECT ci.id, ci.codigo, ci.alumno_id, ci.estado, ci.fecha_expiracion, ci.fecha_uso, ci.created_at,
             CONCAT(al.nombres, ' ', al.apellidos) AS alumno_nombre,
             au.nombre AS aula_nombre,
@@ -99,13 +100,13 @@ async function listForDocente({ docenteId, esAdministrador = false, alumnoId = n
 
 async function revokeCode(codigoId) {
   const pool = getPool();
-  const [res] = await pool.query(
+  const res = await pool.query(
     `UPDATE codigos_invitacion
      SET estado = 'REVOCADO'
-     WHERE id = ? AND estado = 'ACTIVO'`,
+     WHERE id = $1 AND estado = 'ACTIVO'`,
     [codigoId]
   );
-  return res.affectedRows > 0;
+  return res.rowCount > 0;
 }
 
 module.exports = {

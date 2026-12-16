@@ -12,7 +12,7 @@ export async function apiRequest(url, options = {}) {
   // Si estamos en un hosting estático (como GitHub Pages) y no hay URL de API configurada:
   if (apiBaseUrl === null) {
     const error = new Error(
-      'El servicio de autenticación y base de datos requiere el backend de EduPeque (Node.js/MySQL). ' +
+      'El servicio de autenticación y base de datos requiere el backend de EduPeque (Node.js/PostgreSQL). ' +
       'Para probar todas las funciones interactivas, ejecuta el proyecto en tu entorno local con Node.js, ' +
       'o configura la URL de tu backend desplegado en window.__EDUPEQUE_API_URL__.'
     );

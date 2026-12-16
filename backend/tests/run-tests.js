@@ -317,19 +317,21 @@ async function runTests() {
     const originalGetPool = database.getPool;
 
     database.getPool = () => ({
-      query: async () => [[
-        {
-          id: 2,
-          correo: 'docente@test.local',
-          nombres: 'Docente',
-          apellidos: 'Normal',
-          activo: 1,
-          rol: 'DOCENTE',
-          docente_id: 2,
-          es_administrador: 0,
-          docente_activo: 1
-        }
-      ]]
+      query: async () => ({
+        rows: [
+          {
+            id: 2,
+            correo: 'docente@test.local',
+            nombres: 'Docente',
+            apellidos: 'Normal',
+            activo: true,
+            rol: 'DOCENTE',
+            docente_id: 2,
+            es_administrador: false,
+            docente_activo: true
+          }
+        ]
+      })
     });
     aulaModel.findAllForAdmin = async () => [];
     aulaModel.findAssignedToDocente = async () => [];
@@ -344,8 +346,18 @@ async function runTests() {
       res.json({ ok: true });
     });
     app.get('/test-sql-too-long', (_req, _res, next) => {
-      const err = new Error('Data too long');
-      err.code = 'ER_DATA_TOO_LONG';
+      const err = new Error('value too long for type character varying');
+      err.code = '22001';
+      next(err);
+    });
+    app.get('/test-sql-dup', (_req, _res, next) => {
+      const err = new Error('duplicate key value violates unique constraint');
+      err.code = '23505';
+      next(err);
+    });
+    app.get('/test-sql-fk', (_req, _res, next) => {
+      const err = new Error('insert or update on table violates foreign key constraint');
+      err.code = '23503';
       next(err);
     });
     app.use('/api/docente', docenteRoutes);
@@ -378,6 +390,12 @@ async function runTests() {
 
       const sqlLongRes = await fetch(`${baseUrl}/test-sql-too-long`);
       assert.equal(sqlLongRes.status, 400);
+
+      const sqlDupRes = await fetch(`${baseUrl}/test-sql-dup`);
+      assert.equal(sqlDupRes.status, 409);
+
+      const sqlFkRes = await fetch(`${baseUrl}/test-sql-fk`);
+      assert.equal(sqlFkRes.status, 400);
     } finally {
       await new Promise((resolve) => server.close(resolve));
       database.getPool = originalGetPool;

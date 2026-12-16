@@ -1,5 +1,9 @@
-const mysql = require('mysql2/promise');
+const { Pool, types } = require('pg');
 const { env } = require('./env');
+
+// Preservar DATE como cadena YYYY-MM-DD sin desfases de zona horaria y BIGINT como entero JS
+types.setTypeParser(1082, (val) => val);
+types.setTypeParser(20, (val) => (val === null ? null : Number.parseInt(val, 10)));
 
 let pool = null;
 
@@ -11,46 +15,44 @@ function getPool() {
       user: env.db.user,
       password: env.db.password,
       database: env.db.database,
-      waitForConnections: true,
-      connectionLimit: 10,
-      queueLimit: 0,
-      charset: 'utf8mb4',
-      timezone: 'local'
+      max: 10,
+      idleTimeoutMillis: 30000,
+      connectionTimeoutMillis: 10000
     };
 
     if (env.nodeEnv === 'production') {
-      poolConfig.ssl = {};
+      poolConfig.ssl = { rejectUnauthorized: false };
     }
 
-    pool = mysql.createPool(poolConfig);
+    pool = new Pool(poolConfig);
   }
   return pool;
 }
 
 async function testConnection() {
   const currentPool = getPool();
-  const connection = await currentPool.getConnection();
+  const client = await currentPool.connect();
   try {
-    await connection.query('SELECT 1 AS ok');
+    await client.query('SELECT 1 AS ok');
     return true;
   } finally {
-    connection.release();
+    client.release();
   }
 }
 
 async function withTransaction(callback) {
   const currentPool = getPool();
-  const connection = await currentPool.getConnection();
+  const client = await currentPool.connect();
   try {
-    await connection.beginTransaction();
-    const result = await callback(connection);
-    await connection.commit();
+    await client.query('BEGIN');
+    const result = await callback(client);
+    await client.query('COMMIT');
     return result;
   } catch (error) {
-    await connection.rollback();
+    await client.query('ROLLBACK');
     throw error;
   } finally {
-    connection.release();
+    client.release();
   }
 }
 

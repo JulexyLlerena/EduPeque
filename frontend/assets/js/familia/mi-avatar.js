@@ -65,7 +65,7 @@ btnGuardarAvatar.addEventListener('click', () => {
   showBanner(
     avatarFeedback,
     'info',
-    `Vista previa actualizada al avatar ${selectedCode}. La persistencia de avatares en MySQL se activará con el módulo familiar completo.`
+    `Vista previa actualizada al avatar ${selectedCode}. La persistencia de avatares en PostgreSQL se activará con el módulo familiar completo.`
   );
 });
 

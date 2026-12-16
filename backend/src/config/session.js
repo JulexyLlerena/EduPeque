@@ -1,27 +1,17 @@
 const session = require('express-session');
-const MySQLStoreFactory = require('express-mysql-session');
+const connectPgSimple = require('connect-pg-simple');
 const { env } = require('./env');
 const { getPool } = require('./database');
 
 function createSessionMiddleware() {
-  const MySQLStore = MySQLStoreFactory(session);
-  const sessionStore = new MySQLStore(
-    {
-      createDatabaseTable: false,
-      clearExpired: true,
-      checkExpirationInterval: 900000,
-      expiration: env.session.maxAgeMs,
-      schema: {
-        tableName: 'sessions',
-        columnNames: {
-          session_id: 'session_id',
-          expires: 'expires',
-          data: 'data'
-        }
-      }
-    },
-    getPool()
-  );
+  const PgSessionStore = connectPgSimple(session);
+  const sessionStore = new PgSessionStore({
+    pool: getPool(),
+    tableName: 'sessions',
+    createTableIfMissing: false,
+    ttl: Math.floor(env.session.maxAgeMs / 1000),
+    pruneSessionInterval: 900
+  });
 
   return session({
     name: 'edupeque.sid',

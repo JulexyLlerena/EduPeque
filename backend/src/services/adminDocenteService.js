@@ -86,7 +86,7 @@ async function createDocente(payload) {
     });
     return docenteModel.findById(id);
   } catch (error) {
-    if (error && error.code === 'ER_DUP_ENTRY') {
+    if (error && error.code === '23505') {
       throw new AppError(409, 'Ya existe un usuario registrado con ese correo electrónico.');
     }
     throw error;
@@ -169,7 +169,7 @@ async function createAula(payload) {
     const id = await aulaModel.createAula(aulaData);
     return aulaModel.findById(id);
   } catch (error) {
-    if (error && error.code === 'ER_DUP_ENTRY') {
+    if (error && error.code === '23505') {
       throw new AppError(409, 'Ya existe un aula con ese nombre en el periodo lectivo indicado.');
     }
     throw error;
@@ -200,7 +200,7 @@ async function updateAula(aulaIdParam, payload) {
     }
     return aulaModel.findById(aulaId);
   } catch (error) {
-    if (error && error.code === 'ER_DUP_ENTRY') {
+    if (error && error.code === '23505') {
       throw new AppError(409, 'Ya existe un aula con ese nombre en el periodo lectivo indicado.');
     }
     throw error;

@@ -1,7 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const readline = require('readline');
-const mysql = require('mysql2/promise');
+const { Client } = require('pg');
 const { env } = require('../config/env');
 
 function askQuestion(rl, promptText, hidden = false) {
@@ -30,40 +30,104 @@ function askQuestion(rl, promptText, hidden = false) {
   });
 }
 
+function escapeIdentifier(identifier) {
+  return `"${identifier.replaceAll('"', '""')}"`;
+}
+
+function escapeLiteral(value) {
+  return `'${value.replaceAll("'", "''")}'`;
+}
+
 async function runSetup() {
   const rl = readline.createInterface({
     input: process.stdin,
     output: process.stdout
   });
 
-  let connection = null;
+  let adminClient = null;
+  let dbClient = null;
   try {
-    console.log('=== EduPeque | Inicialización de Base de Datos MySQL ===');
+    console.log('=== EduPeque | Inicialización de Base de Datos PostgreSQL ===');
     console.log(`Destino configurado: ${env.db.host}:${env.db.port} -> ${env.db.database}`);
 
-    const rootPassword = await askQuestion(
-      rl,
-      'Ingresa la contraseña del usuario administrador MySQL (root): ',
-      true
-    );
+    if (!/^[a-zA-Z0-9_]+$/.test(env.db.database)) {
+      throw new Error('El nombre de la base de datos contiene caracteres inválidos.');
+    }
+
+    const adminUser =
+      process.env.PG_ADMIN_USER ||
+      (await askQuestion(rl, 'Usuario administrador PostgreSQL [postgres]: ')) ||
+      'postgres';
+
+    const adminPassword =
+      process.env.PG_ADMIN_PASSWORD ||
+      (await askQuestion(
+        rl,
+        `Ingresa la contraseña del usuario administrador PostgreSQL (${adminUser}): `,
+        true
+      ));
 
     const appUser = env.db.user || (await askQuestion(rl, 'Nombre del usuario de aplicación: '));
     const appPassword =
       env.db.password ||
       (await askQuestion(rl, 'Contraseña para el usuario de aplicación: ', true));
 
-    if (!appUser || !appPassword || appPassword.length < 8) {
-      throw new Error('El usuario de aplicación y una contraseña (mín. 8 caracteres) son obligatorios.');
+    if (!appUser || !/^[a-zA-Z0-9_]+$/.test(appUser)) {
+      throw new Error('El nombre del usuario de aplicación solo puede contener letras, números y guion bajo.');
+    }
+    if (!appPassword || appPassword.length < 8) {
+      throw new Error('La contraseña del usuario de aplicación (mín. 8 caracteres) es obligatoria.');
     }
 
-    connection = await mysql.createConnection({
+    adminClient = new Client({
       host: env.db.host,
       port: env.db.port,
-      user: 'root',
-      password: rootPassword,
-      multipleStatements: true,
-      charset: 'utf8mb4'
+      user: adminUser,
+      password: adminPassword,
+      database: 'postgres'
     });
+    await adminClient.connect();
+
+    const dbExistsRes = await adminClient.query(
+      'SELECT 1 FROM pg_database WHERE datname = $1 LIMIT 1',
+      [env.db.database]
+    );
+    if (dbExistsRes.rowCount === 0) {
+      console.log(`Creando base de datos ${env.db.database}...`);
+      await adminClient.query(
+        `CREATE DATABASE ${escapeIdentifier(env.db.database)} WITH ENCODING 'UTF8'`
+      );
+    }
+
+    console.log(`Configurando rol de aplicación con privilegios mínimos (${appUser})...`);
+    const roleExistsRes = await adminClient.query(
+      'SELECT 1 FROM pg_roles WHERE rolname = $1 LIMIT 1',
+      [appUser]
+    );
+    if (roleExistsRes.rowCount === 0) {
+      await adminClient.query(
+        `CREATE ROLE ${escapeIdentifier(appUser)} WITH LOGIN PASSWORD ${escapeLiteral(appPassword)}`
+      );
+    } else {
+      await adminClient.query(
+        `ALTER ROLE ${escapeIdentifier(appUser)} WITH LOGIN PASSWORD ${escapeLiteral(appPassword)}`
+      );
+    }
+
+    await adminClient.query(
+      `GRANT CONNECT ON DATABASE ${escapeIdentifier(env.db.database)} TO ${escapeIdentifier(appUser)}`
+    );
+    await adminClient.end();
+    adminClient = null;
+
+    dbClient = new Client({
+      host: env.db.host,
+      port: env.db.port,
+      user: adminUser,
+      password: adminPassword,
+      database: env.db.database
+    });
+    await dbClient.connect();
 
     const schemaPath = path.resolve(__dirname, '../../../database/schema.sql');
     const seedPath = path.resolve(__dirname, '../../../database/seed.sql');
@@ -72,42 +136,38 @@ async function runSetup() {
     const seedSql = fs.readFileSync(seedPath, 'utf8');
 
     console.log('Ejecutando schema.sql...');
-    await connection.query(schemaSql);
+    await dbClient.query(schemaSql);
 
     console.log('Ejecutando seed.sql (catálogos sin datos personales)...');
-    await connection.query(seedSql);
+    await dbClient.query(seedSql);
 
-    if (!/^[a-zA-Z0-9_]+$/.test(env.db.database)) {
-      throw new Error('El nombre de la base de datos contiene caracteres inválidos.');
-    }
-
-    console.log(`Configurando usuario de aplicación con privilegios mínimos (${appUser})...`);
-    await connection.query('CREATE USER IF NOT EXISTS ?@? IDENTIFIED BY ?', [
-      appUser,
-      env.db.host,
-      appPassword
-    ]);
-    await connection.query('ALTER USER ?@? IDENTIFIED BY ?', [
-      appUser,
-      env.db.host,
-      appPassword
-    ]);
-    await connection.query(
-      `GRANT SELECT, INSERT, UPDATE, DELETE ON \`${env.db.database}\`.* TO ?@?`,
-      [appUser, env.db.host]
+    await dbClient.query(`GRANT USAGE ON SCHEMA public TO ${escapeIdentifier(appUser)}`);
+    await dbClient.query(
+      `GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO ${escapeIdentifier(appUser)}`
     );
-    await connection.query('FLUSH PRIVILEGES');
+    await dbClient.query(
+      `GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO ${escapeIdentifier(appUser)}`
+    );
+    await dbClient.query(
+      `ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO ${escapeIdentifier(appUser)}`
+    );
+    await dbClient.query(
+      `ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO ${escapeIdentifier(appUser)}`
+    );
 
-    console.log('Base de datos edupeque inicializada correctamente.');
+    console.log('Base de datos edupeque (PostgreSQL) inicializada correctamente.');
   } finally {
     rl.close();
-    if (connection) {
-      await connection.end();
+    if (adminClient) {
+      await adminClient.end();
+    }
+    if (dbClient) {
+      await dbClient.end();
     }
   }
 }
 
 runSetup().catch((error) => {
-  console.error('Error al inicializar la base de datos:', error.message);
+  console.error('Error al inicializar la base de datos PostgreSQL:', error.message);
   process.exit(1);
 });

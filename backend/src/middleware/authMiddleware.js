@@ -8,13 +8,13 @@ async function requireAuth(req, res, next) {
     }
 
     const pool = database.getPool();
-    const [rows] = await pool.query(
+    const { rows } = await pool.query(
       `SELECT u.id, u.correo, u.nombres, u.apellidos, u.activo, r.codigo AS rol,
               d.id AS docente_id, d.es_administrador, d.activo AS docente_activo
        FROM usuarios u
        INNER JOIN roles r ON r.id = u.rol_id
        LEFT JOIN docentes d ON d.usuario_id = u.id
-       WHERE u.id = ?
+       WHERE u.id = $1
        LIMIT 1`,
       [req.session.user.id]
     );

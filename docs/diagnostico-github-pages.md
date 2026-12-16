@@ -9,7 +9,7 @@
 ## 1. Diagnóstico de los Problemas Encontrados y Causas Raíz
 
 ### A. Error «Respuesta inválida del servidor» al iniciar sesión en GitHub Pages
-* **Causa raíz:** GitHub Pages es un servicio de alojamiento puramente estático (solo sirve HTML, CSS, JS e imágenes). No ejecuta el runtime de Node.js ni Express, ni tiene conexión con bases de datos MySQL locales (`localhost:3307`). Al enviar el formulario de login en GitHub Pages, `fetch('/api/auth/login')` realizaba una petición HTTP GET/POST a la URL `https://julexyllerena.github.io/EduPeque/api/auth/login`. Como esa ruta no existe en el servidor estático de GitHub, este devolvía una página HTML 404 de GitHub.
+* **Causa raíz:** GitHub Pages es un servicio de alojamiento puramente estático (solo sirve HTML, CSS, JS e imágenes). No ejecuta el runtime de Node.js ni Express, ni tiene conexión con bases de datos PostgreSQL locales (`localhost:5432`). Al enviar el formulario de login en GitHub Pages, `fetch('/api/auth/login')` realizaba una petición HTTP GET/POST a la URL `https://julexyllerena.github.io/EduPeque/api/auth/login`. Como esa ruta no existe en el servidor estático de GitHub, este devolvía una página HTML 404 de GitHub.
 * En `frontend/assets/js/api.js`, la función `apiRequest` intentaba ejecutar `await response.json()`. Al recibir HTML en lugar de JSON, la promesa fallaba y caía en el bloque `catch`, generando el mensaje genérico: `«Respuesta inválida del servidor.»`.
 
 ### B. Error 404 en los accesos a los prototipos de Representante y DECE (Prefijos duplicados)
@@ -40,7 +40,7 @@ Se creó un módulo centralizado que detecta dinámicamente el entorno de ejecuc
 
 ### 2. Detección Inteligente y Manejo de Errores en `api.js`
 Se actualizó `apiRequest` para:
-1. Detectar si el frontend se ejecuta en un hosting estático (GitHub Pages) sin backend en la nube configurado, mostrando un mensaje claro y guiado al usuario explicando que la autenticación y la base de datos MySQL requieren el backend en Node.js local o un endpoint remoto.
+1. Detectar si el frontend se ejecuta en un hosting estático (GitHub Pages) sin backend en la nube configurado, mostrando un mensaje claro y guiado al usuario explicando que la autenticación y la base de datos PostgreSQL requieren el backend en Node.js local o un endpoint remoto.
 2. Validar el encabezado `Content-Type` de la respuesta HTTP. Si el servidor responde con HTML o error HTTP, se extrae el código de estado sin lanzar «Respuesta inválida del servidor».
 3. Capturar fallos de red (`fetch failed`) e instruir al usuario para verificar que Express esté corriendo en `http://localhost:3000`.
 

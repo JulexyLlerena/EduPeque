@@ -1,5 +1,26 @@
 const { AppError } = require('../utils/errors');
 
+const PG_BAD_REQUEST_CODES = new Set(['22001', '23502', '22P02', '22007', '22008', '23514']);
+
+function mapDatabaseError(err) {
+  if (!err || !err.code) {
+    return null;
+  }
+  if (err.code === '23505') {
+    return { statusCode: 409, message: 'Ya existe un registro con ese valor único.' };
+  }
+  if (PG_BAD_REQUEST_CODES.has(err.code)) {
+    return {
+      statusCode: 400,
+      message: 'Uno o más campos exceden la longitud permitida o tienen formato inválido.'
+    };
+  }
+  if (err.code === '23503') {
+    return { statusCode: 400, message: 'El recurso relacionado especificado no existe.' };
+  }
+  return null;
+}
+
 function notFoundHandler(req, res, next) {
   if (req.path.startsWith('/api/')) {
     return next(new AppError(404, 'Recurso de API no encontrado.'));
@@ -16,24 +37,11 @@ function errorHandler(err, req, res, _next) {
     });
   }
 
-  if (err && err.code === 'ER_DUP_ENTRY') {
-    return res.status(409).json({
+  const dbError = mapDatabaseError(err);
+  if (dbError) {
+    return res.status(dbError.statusCode).json({
       ok: false,
-      message: 'Ya existe un registro con ese valor único.'
-    });
-  }
-
-  if (err && (err.code === 'ER_DATA_TOO_LONG' || err.code === 'ER_BAD_NULL_ERROR' || err.code === 'ER_TRUNCATED_WRONG_VALUE')) {
-    return res.status(400).json({
-      ok: false,
-      message: 'Uno o más campos exceden la longitud permitida o tienen formato inválido.'
-    });
-  }
-
-  if (err && err.code === 'ER_NO_REFERENCED_ROW_2') {
-    return res.status(400).json({
-      ok: false,
-      message: 'El recurso relacionado especificado no existe.'
+      message: dbError.message
     });
   }
 

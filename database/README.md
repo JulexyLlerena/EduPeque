@@ -1,8 +1,14 @@
-# Base de datos EduPeque (MySQL Community Edition)
+# Base de datos EduPeque (PostgreSQL)
 
-Esta carpeta almacenará los scripts SQL oficiales del proyecto:
+Esta carpeta almacena los scripts SQL oficiales del proyecto en PostgreSQL:
 
-- Esquema relacional (`schema.sql`)
-- Datos semilla ficticios para pruebas de desarrollo (`seed.sql`)
+- Esquema relacional (`schema.sql`): tipos enumerados, tablas, claves foráneas, restricciones, índices, funciones PL/pgSQL y triggers de actualización automática.
+- Datos semilla de catálogos del sistema (`seed.sql`): roles, categorías de conducta y catálogo de juegos sin datos personales.
 
-> **Estado actual (Etapa 1):** Las tablas definitivas aún no han sido implementadas. Revisa la propuesta preliminar en [../docs/modelo-datos.md](../docs/modelo-datos.md) antes de generar el DDL definitivo.
+Para inicializar la base de datos y el usuario de aplicación desde cero:
+
+```bash
+cd backend
+npm run db:setup
+npm run db:init-admin
+```
