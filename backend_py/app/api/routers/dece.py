@@ -60,12 +60,54 @@ async def crear_observacion(
     return ok_response(data=data, message="Observación interna registrada correctamente.")
 
 
+@router.get("/observaciones")
+async def get_observaciones_panel(
+    page: str | None = Query(default=None),
+    pageSize: str | None = Query(default=None),
+    search: str = Query(default=""),
+    aulaId: str | None = Query(default=None),
+    estado: str | None = Query(default=None),
+    personalDeceId: str | None = Query(default=None),
+    fechaInicio: str | None = Query(default=None),
+    fechaFin: str | None = Query(default=None),
+    soloConProximoPaso: str | None = Query(default=None),
+) -> dict[str, Any]:
+    data = await dece_service.get_panel_observaciones(
+        page_param=page,
+        page_size_param=pageSize,
+        search=search,
+        aula_id_param=aulaId,
+        estado_param=estado,
+        personal_dece_id_param=personalDeceId,
+        fecha_inicio=fechaInicio,
+        fecha_fin=fechaFin,
+        solo_con_proximo_paso_param=soloConProximoPaso,
+    )
+    return ok_response(data=data)
+
+
 @router.get("/reportes")
 async def get_reportes(
     periodoLectivo: str | None = Query(default=None),
 ) -> dict[str, Any]:
     reportes = await dece_service.get_reportes(periodo_lectivo=periodoLectivo)
     return ok_response(data={"reportes": reportes})
+
+
+@router.get("/reportes/resumen")
+async def get_reportes_resumen(
+    periodoLectivo: str | None = Query(default=None),
+    nivel: str | None = Query(default=None),
+    fechaInicio: str | None = Query(default=None),
+    fechaFin: str | None = Query(default=None),
+) -> dict[str, Any]:
+    data = await dece_service.get_resumen_reportes(
+        periodo_lectivo=periodoLectivo,
+        nivel=nivel,
+        fecha_inicio=fechaInicio,
+        fecha_fin=fechaFin,
+    )
+    return ok_response(data=data)
 
 
 @router.get("/casos/{seguimientoId}/historial")

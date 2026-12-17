@@ -165,6 +165,42 @@ async def get_reportes(periodo_lectivo: str | None = None) -> list[dict[str, Any
     return await dece_repository.get_consolidado_por_aula(clean_periodo)
 
 
+def _parse_date_range(
+    fecha_inicio: str | None, fecha_fin: str | None
+) -> tuple[str | None, str | None]:
+    from app.core.utils import parse_iso_date
+
+    clean_inicio = fecha_inicio.strip() if fecha_inicio and fecha_inicio.strip() else None
+    clean_fin = fecha_fin.strip() if fecha_fin and fecha_fin.strip() else None
+    if clean_inicio and not parse_iso_date(clean_inicio):
+        raise AppError(400, "La fecha de inicio debe tener formato YYYY-MM-DD.")
+    if clean_fin and not parse_iso_date(clean_fin):
+        raise AppError(400, "La fecha de fin debe tener formato YYYY-MM-DD.")
+    if clean_inicio and clean_fin and clean_inicio > clean_fin:
+        raise AppError(400, "La fecha de inicio no puede ser posterior a la fecha de fin.")
+    return clean_inicio, clean_fin
+
+
+def _parse_optional_positive_id(raw_value: str | None, error_message: str) -> int | None:
+    if raw_value is None or not raw_value.strip():
+        return None
+    parsed = parse_positive_int(raw_value)
+    if not parsed:
+        raise AppError(400, error_message)
+    return parsed
+
+
+def _parse_optional_bool_flag(raw_value: str | None) -> bool:
+    if raw_value is None or not raw_value.strip():
+        return False
+    normalized = raw_value.strip().lower()
+    if normalized in {"true", "1"}:
+        return True
+    if normalized in {"false", "0"}:
+        return False
+    raise AppError(400, "El filtro soloConProximoPaso debe ser booleano (true o false).")
+
+
 async def get_historial_alumno_caso(
     seguimiento_id_param: str,
     fecha_inicio: str | None = None,
@@ -172,7 +208,6 @@ async def get_historial_alumno_caso(
     categoria_id_param: str | None = None,
     page_param: str | None = None,
 ) -> dict[str, Any]:
-    from app.core.utils import parse_iso_date
     from app.repositories import docente_repository
 
     seguimiento_id = parse_positive_int(seguimiento_id_param)
@@ -183,20 +218,11 @@ async def get_historial_alumno_caso(
     if not caso:
         raise AppError(404, "Caso de seguimiento no encontrado.")
 
-    clean_inicio = fecha_inicio.strip() if fecha_inicio and fecha_inicio.strip() else None
-    clean_fin = fecha_fin.strip() if fecha_fin and fecha_fin.strip() else None
-    if clean_inicio and not parse_iso_date(clean_inicio):
-        raise AppError(400, "La fecha de inicio debe tener formato YYYY-MM-DD.")
-    if clean_fin and not parse_iso_date(clean_fin):
-        raise AppError(400, "La fecha de fin debe tener formato YYYY-MM-DD.")
-    if clean_inicio and clean_fin and clean_inicio > clean_fin:
-        raise AppError(400, "La fecha de inicio no puede ser posterior a la fecha de fin.")
+    clean_inicio, clean_fin = _parse_date_range(fecha_inicio, fecha_fin)
 
-    categoria_id = None
-    if categoria_id_param and categoria_id_param.strip():
-        categoria_id = parse_positive_int(categoria_id_param)
-        if not categoria_id:
-            raise AppError(400, "La categoría seleccionada no es válida.")
+    categoria_id = _parse_optional_positive_id(
+        categoria_id_param, "La categoría seleccionada no es válida."
+    )
 
     page = min(parse_positive_int(page_param) or 1, 100)
     page_size = 6
@@ -220,5 +246,105 @@ async def get_historial_alumno_caso(
             "totalPages": total_pages,
             "items": historial["items"],
         },
+    }
+
+
+async def get_panel_observaciones(
+    page_param: str | None = None,
+    page_size_param: str | None = None,
+    search: str = "",
+    aula_id_param: str | None = None,
+    estado_param: str | None = None,
+    personal_dece_id_param: str | None = None,
+    fecha_inicio: str | None = None,
+    fecha_fin: str | None = None,
+    solo_con_proximo_paso_param: str | None = None,
+) -> dict[str, Any]:
+    aula_id = _parse_optional_positive_id(aula_id_param, "Identificador de aula inválido.")
+    personal_dece_id = _parse_optional_positive_id(
+        personal_dece_id_param, "Identificador de orientador inválido."
+    )
+
+    estado = None
+    if estado_param and estado_param.strip():
+        estado = estado_param.strip().upper()
+        if estado not in ESTADOS_SEGUIMIENTO:
+            raise AppError(400, "El estado de seguimiento seleccionado no es válido.")
+
+    clean_inicio, clean_fin = _parse_date_range(fecha_inicio, fecha_fin)
+    solo_con_proximo_paso = _parse_optional_bool_flag(solo_con_proximo_paso_param)
+
+    page = _parse_optional_positive_id(page_param, "El número de página debe ser un entero positivo.")
+    page_size = _parse_optional_positive_id(
+        page_size_param, "El tamaño de página debe ser un entero positivo."
+    )
+    safe_page = min(page or 1, 200)
+    safe_page_size = min(page_size or 8, 50)
+    clean_search = search.strip()[:100]
+
+    kpis = await dece_repository.get_observaciones_kpis()
+    aulas = await dece_repository.list_aulas_basicas()
+    orientadores = await dece_repository.list_personal_dece_activo()
+    casos_abiertos = await dece_repository.list_casos_abiertos()
+    observaciones = await dece_repository.list_observaciones_panel(
+        aula_id=aula_id,
+        estado=estado,
+        personal_dece_id=personal_dece_id,
+        search=clean_search,
+        fecha_inicio=clean_inicio,
+        fecha_fin=clean_fin,
+        solo_con_proximo_paso=solo_con_proximo_paso,
+        page=safe_page,
+        page_size=safe_page_size,
+    )
+
+    return {
+        "kpis": kpis,
+        "aulas": aulas,
+        "orientadores": orientadores,
+        "casosAbiertos": casos_abiertos,
+        "observaciones": observaciones,
+    }
+
+
+async def get_resumen_reportes(
+    periodo_lectivo: str | None = None,
+    nivel: str | None = None,
+    fecha_inicio: str | None = None,
+    fecha_fin: str | None = None,
+) -> dict[str, Any]:
+    clean_periodo = (
+        periodo_lectivo.strip()[:30] if periodo_lectivo and periodo_lectivo.strip() else None
+    )
+    clean_nivel = nivel.strip()[:50] if nivel and nivel.strip() else None
+    clean_inicio, clean_fin = _parse_date_range(fecha_inicio, fecha_fin)
+
+    catalogos = await dece_repository.list_reportes_catalogos()
+    aula_y_resumen = await dece_repository.get_reportes_por_aula_and_kpis(
+        periodo_lectivo=clean_periodo,
+        nivel=clean_nivel,
+        fecha_inicio=clean_inicio,
+        fecha_fin=clean_fin,
+    )
+    detalle = await dece_repository.get_reportes_por_categoria_and_orientador(
+        periodo_lectivo=clean_periodo,
+        nivel=clean_nivel,
+        fecha_inicio=clean_inicio,
+        fecha_fin=clean_fin,
+    )
+
+    return {
+        "filtros": {
+            "periodoLectivo": clean_periodo,
+            "nivel": clean_nivel,
+            "fechaInicio": clean_inicio,
+            "fechaFin": clean_fin,
+        },
+        "catalogos": catalogos,
+        "kpis": aula_y_resumen["kpis"],
+        "porAula": aula_y_resumen["porAula"],
+        "porCategoria": detalle["porCategoria"],
+        "porOrientador": detalle["porOrientador"],
+        "casosPrioritarios": detalle["casosPrioritarios"],
     }
 
