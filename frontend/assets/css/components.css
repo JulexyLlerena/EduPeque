@@ -131,6 +131,11 @@
   max-width: 720px;
 }
 
+.segmented-tabs-5 {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  max-width: 860px;
+}
+
 .segmented-tab {
   border: none;
   background: transparent;
@@ -630,7 +635,8 @@
 }
 
 @media (max-width: 640px) {
-  .segmented-tabs-4 {
+  .segmented-tabs-4,
+  .segmented-tabs-5 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
@@ -1054,4 +1060,180 @@
   .daily-strip {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+/* Modal selector para listas extensas y controles de filtro */
+.selector-trigger-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1.5px solid var(--color-border);
+  background: var(--color-white);
+  min-height: 44px;
+}
+
+.selector-trigger-box.is-invalid {
+  border-color: var(--color-error);
+}
+
+.selector-trigger-summary {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+}
+
+.selector-trigger-title {
+  font-weight: 700;
+  font-size: 0.9rem;
+  color: var(--color-text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.selector-trigger-sub {
+  font-size: 0.78rem;
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.picker-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: var(--color-overlay);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  z-index: 1200;
+}
+
+.picker-modal-card {
+  background: var(--color-white);
+  border-radius: 20px;
+  border: 1px solid var(--color-border);
+  box-shadow: 0 24px 60px rgba(24, 21, 51, 0.25);
+  width: 100%;
+  max-width: 720px;
+  max-height: 88vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.picker-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 22px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.picker-modal-title {
+  font-size: 1.08rem;
+  font-weight: 800;
+  margin: 0;
+}
+
+.picker-modal-body {
+  padding: 16px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow-y: auto;
+  flex: 1;
+}
+
+.picker-modal-filters {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.picker-results-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 180px;
+}
+
+.picker-item-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  text-align: left;
+  padding: 11px 14px;
+  border-radius: 12px;
+  border: 1.5px solid var(--color-border);
+  background: var(--color-white);
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.picker-item-btn:hover {
+  border-color: var(--color-primary);
+  background: #faf9ff;
+}
+
+.picker-item-btn.is-selected {
+  border-color: var(--color-primary);
+  background: var(--color-lavender);
+}
+
+.picker-item-main {
+  min-width: 0;
+  flex: 1;
+}
+
+.picker-item-title {
+  font-weight: 800;
+  font-size: 0.92rem;
+  color: var(--color-text-primary);
+}
+
+.picker-item-sub {
+  font-size: 0.8rem;
+  color: var(--color-text-secondary);
+}
+
+.picker-modal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 22px;
+  border-top: 1px solid var(--color-border);
+  background: var(--color-bg);
+  flex-wrap: wrap;
+}
+
+.picker-footer-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.admin-filter-bar {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  margin-bottom: 16px;
+}
+
+.admin-filter-bar .form-group {
+  margin-bottom: 0;
+}
+
+.student-meta-sub {
+  font-size: 0.78rem;
+  color: var(--color-text-secondary);
 }

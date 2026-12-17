@@ -9,6 +9,38 @@ EMAIL_REGEX = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]{2,}$")
 PHONE_REGEX = re.compile(r"^[0-9+\-\s()]{7,20}$")
 INVITATION_CODE_REGEX = re.compile(r"^[A-Z0-9]{8}$")
 DATE_REGEX = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+AULA_CODE_REGEX = re.compile(r"^\d{1,10}$")
+
+
+def is_valid_ec_cedula(value: str | None) -> bool:
+    """Valida una cédula ecuatoriana de 10 dígitos usando el algoritmo módulo 10."""
+    if value is None:
+        return True
+    cleaned = value.strip()
+    if not cleaned:
+        return True
+    if not cleaned.isdigit() or len(cleaned) != 10:
+        return False
+    provincia = int(cleaned[:2])
+    if not (1 <= provincia <= 24 or provincia == 30):
+        return False
+    tercer_digito = int(cleaned[2])
+    if tercer_digito >= 6:
+        return False
+    total = 0
+    for idx in range(9):
+        dig = int(cleaned[idx])
+        if idx % 2 == 0:
+            dig *= 2
+            if dig >= 10:
+                dig -= 9
+        total += dig
+    verificador = (10 - (total % 10)) % 10
+    return verificador == int(cleaned[9])
+
+
+def is_valid_aula_code(value: str) -> bool:
+    return bool(AULA_CODE_REGEX.match(value.strip()))
 
 
 def generate_invitation_code() -> str:

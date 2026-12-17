@@ -21,31 +21,36 @@
   </header>
 
   <main class="kids-container">
+    <div id="kidsChildSelectorWrap" class="hidden" style="margin-bottom: 14px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+      <label for="kidsChildSelect" class="form-label" style="margin-bottom: 0;">Aventura de:</label>
+      <select id="kidsChildSelect" class="form-control" style="max-width: 320px;"></select>
+    </div>
+
     <div style="display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 22px;">
       <div style="display: flex; align-items: center; gap: 14px;">
-        <img src="/assets/img/avatar-menta.svg" alt="Avatar" class="avatar-circle avatar-lg" />
+        <img id="kidsAvatarImg" src="/assets/img/avatar-menta.svg" alt="Avatar" class="avatar-circle avatar-lg" />
         <div>
-          <h1 style="font-size: 1.65rem; font-weight: 800; margin-bottom: 2px;">¡Hola, peque!</h1>
-          <p class="text-secondary" style="margin-bottom: 0;">
+          <h1 id="kidsGreetingTitle" style="font-size: 1.65rem; font-weight: 800; margin-bottom: 2px;">¡Hola, peque!</h1>
+          <p id="kidsAulaSub" class="text-secondary" style="margin-bottom: 0;">
             ¿Listo para una nueva aventura? ¡Lumo te está esperando!
           </p>
         </div>
       </div>
 
       <div style="background: var(--color-yellow); padding: 12px 20px; border-radius: 16px;">
-        <div style="font-weight: 800; color: var(--color-yellow-text);">★ Explorador nivel 1</div>
-        <div class="text-secondary" style="font-size: 0.82rem;">0 puntos de aventura</div>
+        <div id="kidsLevelBadge" style="font-weight: 800; color: var(--color-yellow-text);">★ Explorador nivel 1</div>
+        <div id="kidsPointsLabel" class="text-secondary" style="font-size: 0.82rem;">0 puntos de aventura</div>
       </div>
     </div>
 
     <!-- Tarjeta principal de misión con Lumo (Pág. 7) -->
     <section class="mission-card">
       <div>
-        <div class="mission-tag">TU MISIÓN DE HOY · CONVIVENCIA</div>
-        <h2 style="font-size: 1.55rem; font-weight: 800; margin-bottom: 8px;">
+        <div id="missionTag" class="mission-tag">TU MISIÓN DE HOY · CONVIVENCIA</div>
+        <h2 id="missionTitle" style="font-size: 1.55rem; font-weight: 800; margin-bottom: 8px;">
           Compartir nos hace un gran equipo
         </h2>
-        <p class="text-secondary" style="margin-bottom: 18px; max-width: 480px;">
+        <p id="missionDesc" class="text-secondary" style="margin-bottom: 18px; max-width: 480px;">
           Comparte un juguete y espera tu turno. ¡Cada pequeño gesto hace la diferencia!
         </p>
         <button type="button" id="btnAbrirMision" class="btn btn-primary">
@@ -72,7 +77,7 @@
           <div class="preview-tile" style="background: var(--color-mint); color: var(--color-mint-text);">♥</div>
         </div>
 
-        <a href="/pages/familia/juego-memoria.html" class="btn btn-primary btn-block">¡Vamos a jugar! →</a>
+        <a id="btnVamosAJugar" href="/pages/familia/juego-memoria.html" class="btn btn-primary btn-block">¡Vamos a jugar! →</a>
       </section>
 
       <!-- Tarjeta Mis superlogros -->
@@ -82,7 +87,7 @@
           Tus insignias se desbloquearán mientras completas aventuras.
         </p>
 
-        <div style="display: flex; flex-direction: column; gap: 10px;">
+        <div id="kidsAchievementsList" style="display: flex; flex-direction: column; gap: 10px;">
           <div style="background: var(--color-yellow); padding: 12px 14px; border-radius: 12px;">
             <div style="font-weight: 800; font-size: 0.9rem;">★ Gran compañero</div>
             <div class="text-secondary" style="font-size: 0.82rem;">Comparte con tu equipo.</div>
@@ -108,10 +113,10 @@
   <div id="misionModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
     <div class="modal-card">
       <img src="/assets/img/lumo.svg" alt="Lumo" style="width: 125px; margin: 0 auto 12px;" />
-      <h2 style="color: var(--color-mint-text); font-size: 1.45rem; font-weight: 800; margin-bottom: 16px;">
+      <h2 id="missionModalTitle" style="color: var(--color-mint-text); font-size: 1.45rem; font-weight: 800; margin-bottom: 16px;">
         ¡Compartamos una aventura!
       </h2>
-      <ol style="text-align: left; font-size: 1rem; font-weight: 700; display: flex; flex-direction: column; gap: 10px; padding-left: 22px; margin-bottom: 22px;">
+      <ol id="missionStepsList" style="text-align: left; font-size: 1rem; font-weight: 700; display: flex; flex-direction: column; gap: 10px; padding-left: 22px; margin-bottom: 22px;">
         <li>Busca un juguete que te guste.</li>
         <li>Invita a alguien a jugar contigo.</li>
         <li>Jueguen por turnos y escúchense.</li>

@@ -87,8 +87,10 @@ def test_frontend_static_pages_and_api_contract_shapes() -> None:
                 "/api/docente/admin/aulas",
                 headers=hdr,
                 json={
-                    "nombre": f"Aula Reg {suffix}",
-                    "nivel": "Inicial 2",
+                    "nombre": str(600000 + (suffix % 90000)),
+                    "nivel": "Educación Inicial",
+                    "curso": "Inicial 2",
+                    "paralelo": f"R{(suffix % 90) + 1}",
                     "periodoLectivo": "2026",
                     "capacidad": 10,
                 },
@@ -96,7 +98,11 @@ def test_frontend_static_pages_and_api_contract_shapes() -> None:
             assert aula_res.status_code == 201
             aula_obj = aula_res.json()["data"]["aula"]
             aula_id = aula_obj["id"]
-            assert {"id", "nombre", "nivel", "periodo_lectivo", "capacidad", "activa"} <= set(aula_obj)
+            expected_aula_keys = {
+                "id", "nombre", "nivel", "curso", "paralelo",
+                "periodo_lectivo", "capacidad", "activa",
+            }
+            assert expected_aula_keys <= set(aula_obj)
 
             assert (
                 client.post(

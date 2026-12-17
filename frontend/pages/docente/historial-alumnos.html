@@ -57,11 +57,16 @@
         <div class="student-banner">
           <div class="student-banner-main">
             <img id="studentAvatar" src="/assets/img/avatar-menta.svg" alt="Avatar" class="avatar-circle" />
-            <div class="student-select-wrap">
-              <label for="alumnoSelect" class="form-label" style="margin-bottom: 4px;">Alumno</label>
-              <select id="alumnoSelect" class="form-control"></select>
+            <div class="student-select-wrap" style="max-width: 440px;">
+              <label class="form-label" style="margin-bottom: 4px;">Alumno</label>
+              <div class="selector-trigger-box">
+                <div class="selector-trigger-summary">
+                  <div id="alumnoSelectedName" class="selector-trigger-title">Cargando alumno...</div>
+                  <div id="studentMeta" class="selector-trigger-sub"></div>
+                </div>
+                <button type="button" id="btnPickHistorialAlumno" class="btn btn-lavender btn-sm">Cambiar alumno</button>
+              </div>
             </div>
-            <div id="studentMeta" class="text-secondary" style="font-size: 0.88rem;"></div>
           </div>
           <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
             <span id="studentEstadoConductaBadge" class="badge badge-lavender hidden">Estado: Sin asignar</span>

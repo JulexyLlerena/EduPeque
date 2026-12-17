@@ -1,5 +1,6 @@
 import { apiRequest } from '../api.js';
 import { resolvePath } from '../config.js';
+import { openSelectorModal } from '../selector-modal.js';
 import {
   clearElement,
   formatDateTimeEs,
@@ -15,8 +16,8 @@ const ESTADO_LABELS = {
 };
 
 const PREVIEW_AULAS = [
-  { id: 1, nombre: 'Aula Girasoles', nivel: 'Inicial 2' },
-  { id: 2, nombre: 'Aula Mariposas', nivel: 'Inicial 1' }
+  { id: 1, nombre: '303', nivel: 'Educación Inicial', curso: 'Inicial 1', paralelo: 'A', periodo_lectivo: '2026-2027' },
+  { id: 2, nombre: '305', nivel: 'Educación Inicial', curso: 'Inicial 2', paralelo: 'A', periodo_lectivo: '2026-2027' }
 ];
 
 const PREVIEW_CASOS = [
@@ -25,11 +26,14 @@ const PREVIEW_CASOS = [
     alumno_id: 1,
     alumno_nombres: 'Mateo',
     alumno_apellidos: 'Mendoza',
+    alumno_cedula: '1205000001',
     alumno_edad: 4,
     avatar_codigo: 'menta',
-    aula_id: 1,
-    aula_nombre: 'Aula Girasoles',
-    aula_nivel: 'Inicial 2',
+    aula_id: 2,
+    aula_nombre: '305',
+    aula_nivel: 'Educación Inicial',
+    aula_curso: 'Inicial 2',
+    aula_paralelo: 'A',
     estado: 'EN_ACOMPANAMIENTO',
     total_registros_marcados: 2,
     ultimo_registro_fecha: '2026-12-10T15:30:00Z',
@@ -53,11 +57,14 @@ const PREVIEW_CASOS = [
     alumno_id: 2,
     alumno_nombres: 'Sofía',
     alumno_apellidos: 'Paredes',
+    alumno_cedula: '1205000002',
     alumno_edad: 3,
     avatar_codigo: 'violeta',
-    aula_id: 2,
-    aula_nombre: 'Aula Mariposas',
-    aula_nivel: 'Inicial 1',
+    aula_id: 1,
+    aula_nombre: '303',
+    aula_nivel: 'Educación Inicial',
+    aula_curso: 'Inicial 1',
+    aula_paralelo: 'A',
     estado: 'PENDIENTE_REVISION',
     total_registros_marcados: 1,
     ultimo_registro_fecha: '2026-12-12T16:10:00Z',
@@ -73,11 +80,17 @@ const state = {
   previewMode: false,
   aulas: [],
   casos: [],
+  pagination: { total: 0, page: 1, pageSize: 10, totalPages: 1 },
   selectedCasoId: null,
   selectedCasoDetalle: null,
   selectedObservaciones: [],
+  search: '',
+  filterCurso: '',
+  filterParalelo: '',
   filterAulaId: '',
-  filterEstado: ''
+  filterEstado: '',
+  page: 1,
+  reportePeriodo: ''
 };
 
 const deceModeBanner = document.getElementById('deceModeBanner');
@@ -86,9 +99,16 @@ const topbarUserLabel = document.getElementById('topbarUserLabel');
 const kpiCasosActivos = document.getElementById('kpiCasosActivos');
 const kpiPendienteRevision = document.getElementById('kpiPendienteRevision');
 const kpiEnAcompanamiento = document.getElementById('kpiEnAcompanamiento');
+const deceSearchInput = document.getElementById('deceSearchInput');
+const filterCursoSelect = document.getElementById('filterCursoSelect');
+const filterParaleloSelect = document.getElementById('filterParaleloSelect');
 const filterAulaSelect = document.getElementById('filterAulaSelect');
+const btnPickDeceAula = document.getElementById('btnPickDeceAula');
 const filterEstadoSelect = document.getElementById('filterEstadoSelect');
 const casosListContainer = document.getElementById('casosListContainer');
+const decePaginationBar = document.getElementById('decePaginationBar');
+const decePaginationInfo = document.getElementById('decePaginationInfo');
+const decePaginationPages = document.getElementById('decePaginationPages');
 const casoDetalleEmpty = document.getElementById('casoDetalleEmpty');
 const casoDetalleContent = document.getElementById('casoDetalleContent');
 const detalleAvatar = document.getElementById('detalleAvatar');
@@ -102,6 +122,8 @@ const observacionForm = document.getElementById('observacionForm');
 const notaInternaInput = document.getElementById('notaInternaInput');
 const notaInternaError = document.getElementById('notaInternaError');
 const proximoPasoInput = document.getElementById('proximoPasoInput');
+const reportePeriodoSelect = document.getElementById('reportePeriodoSelect');
+const deceReportesContainer = document.getElementById('deceReportesContainer');
 
 function getBadgeClass(estado) {
   if (estado === 'PENDIENTE_REVISION') {
@@ -113,10 +135,22 @@ function getBadgeClass(estado) {
   return 'badge-lavender';
 }
 
-function renderAulasFilter(aulas) {
-  const currentValue = filterAulaSelect.value;
-  clearElement(filterAulaSelect);
+function formatAulaTag(item) {
+  const cod = item.aula_nombre || item.nombre || '';
+  if (!cod) {
+    return 'Sin aula';
+  }
+  const curso = item.aula_curso || item.curso || '';
+  const par = item.aula_paralelo || item.paralelo || '';
+  return curso ? `Aula ${cod} · ${curso}${par ? ` "${par}"` : ''}` : `Aula ${cod}`;
+}
 
+function renderAulasFilter(aulas) {
+  const currentAula = state.filterAulaId;
+  const currentCurso = state.filterCurso;
+  const currentParalelo = state.filterParalelo;
+
+  clearElement(filterAulaSelect);
   const defaultOpt = document.createElement('option');
   defaultOpt.value = '';
   defaultOpt.textContent = 'Todas las aulas';
@@ -125,11 +159,62 @@ function renderAulasFilter(aulas) {
   aulas.forEach((aula) => {
     const opt = document.createElement('option');
     opt.value = String(aula.id);
-    opt.textContent = `${aula.nombre} (${aula.nivel})`;
-    if (currentValue && currentValue === String(aula.id)) {
+    opt.textContent = formatAulaTag(aula);
+    if (currentAula && currentAula === String(aula.id)) {
       opt.selected = true;
     }
     filterAulaSelect.appendChild(opt);
+  });
+
+  btnPickDeceAula.classList.toggle('hidden', aulas.length <= 6);
+
+  const cursos = Array.from(new Set(aulas.map((a) => a.curso).filter(Boolean))).sort();
+  clearElement(filterCursoSelect);
+  const cDef = document.createElement('option');
+  cDef.value = '';
+  cDef.textContent = 'Todos los cursos';
+  filterCursoSelect.appendChild(cDef);
+  cursos.forEach((c) => {
+    const opt = document.createElement('option');
+    opt.value = c;
+    opt.textContent = c;
+    if (currentCurso === c) {
+      opt.selected = true;
+    }
+    filterCursoSelect.appendChild(opt);
+  });
+
+  const paralelos = Array.from(new Set(aulas.map((a) => a.paralelo).filter(Boolean))).sort();
+  clearElement(filterParaleloSelect);
+  const pDef = document.createElement('option');
+  pDef.value = '';
+  pDef.textContent = 'Todos los paralelos';
+  filterParaleloSelect.appendChild(pDef);
+  paralelos.forEach((p) => {
+    const opt = document.createElement('option');
+    opt.value = p;
+    opt.textContent = `Paralelo ${p}`;
+    if (currentParalelo === p) {
+      opt.selected = true;
+    }
+    filterParaleloSelect.appendChild(opt);
+  });
+
+  const periodos = Array.from(new Set(aulas.map((a) => a.periodo_lectivo).filter(Boolean))).sort().reverse();
+  const prevPer = reportePeriodoSelect.value;
+  clearElement(reportePeriodoSelect);
+  const perDef = document.createElement('option');
+  perDef.value = '';
+  perDef.textContent = 'Todos los periodos';
+  reportePeriodoSelect.appendChild(perDef);
+  periodos.forEach((per) => {
+    const opt = document.createElement('option');
+    opt.value = per;
+    opt.textContent = per;
+    if (prevPer === per) {
+      opt.selected = true;
+    }
+    reportePeriodoSelect.appendChild(opt);
   });
 }
 
@@ -149,10 +234,64 @@ function computePreviewKpis(casos) {
   };
 }
 
+function renderPagination(pagination, count) {
+  clearElement(decePaginationPages);
+  if (!pagination || pagination.total === 0) {
+    decePaginationBar.classList.add('hidden');
+    return;
+  }
+
+  decePaginationBar.classList.remove('hidden');
+  decePaginationInfo.textContent = `Mostrando ${count} de ${pagination.total} casos · Página ${pagination.page} de ${pagination.totalPages}`;
+
+  if (pagination.totalPages <= 1) {
+    return;
+  }
+
+  if (pagination.page > 1) {
+    const prevBtn = document.createElement('button');
+    prevBtn.type = 'button';
+    prevBtn.className = 'page-btn';
+    prevBtn.textContent = '← Anterior';
+    prevBtn.addEventListener('click', () => {
+      state.page = pagination.page - 1;
+      loadPanel();
+    });
+    decePaginationPages.appendChild(prevBtn);
+  }
+
+  const start = Math.max(1, pagination.page - 2);
+  const end = Math.min(pagination.totalPages, start + 4);
+  for (let p = start; p <= end; p += 1) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `page-btn${p === pagination.page ? ' active' : ''}`;
+    btn.textContent = String(p);
+    btn.addEventListener('click', () => {
+      state.page = p;
+      loadPanel();
+    });
+    decePaginationPages.appendChild(btn);
+  }
+
+  if (pagination.page < pagination.totalPages) {
+    const nextBtn = document.createElement('button');
+    nextBtn.type = 'button';
+    nextBtn.className = 'page-btn';
+    nextBtn.textContent = 'Siguiente →';
+    nextBtn.addEventListener('click', () => {
+      state.page = pagination.page + 1;
+      loadPanel();
+    });
+    decePaginationPages.appendChild(nextBtn);
+  }
+}
+
 function renderCasosList(casos) {
   clearElement(casosListContainer);
 
   if (!casos || casos.length === 0) {
+    decePaginationBar.classList.add('hidden');
     const empty = document.createElement('div');
     empty.className = 'empty-state';
     const h3 = document.createElement('h3');
@@ -184,7 +323,8 @@ function renderCasosList(casos) {
     const aulaEl = document.createElement('div');
     aulaEl.className = 'text-secondary';
     aulaEl.style.fontSize = '0.82rem';
-    aulaEl.textContent = `${caso.aula_nombre || 'Sin aula'} · ${caso.total_registros_marcados || 0} registro(s) marcado(s)`;
+    const cedTxt = caso.alumno_cedula ? `C.I. ${caso.alumno_cedula} · ` : '';
+    aulaEl.textContent = `${cedTxt}${formatAulaTag(caso)} · ${caso.total_registros_marcados || 0} reg.`;
 
     titleWrap.appendChild(nameEl);
     titleWrap.appendChild(aulaEl);
@@ -220,6 +360,7 @@ function renderCasosList(casos) {
   });
 
   casosListContainer.appendChild(list);
+  renderPagination(state.pagination, casos.length);
 }
 
 function renderObservaciones(observaciones) {
@@ -282,8 +423,9 @@ function renderDetalleCaso(caso, observaciones) {
 
   detalleAvatar.src = getAvatarPath(caso.avatar_codigo);
   detalleNombre.textContent = `${caso.alumno_nombres} ${caso.alumno_apellidos}`;
+  const cedLabel = caso.alumno_cedula ? `C.I. ${caso.alumno_cedula} · ` : '';
   const edadLabel = caso.alumno_edad !== undefined && caso.alumno_edad !== null ? `${caso.alumno_edad} años · ` : '';
-  detalleMeta.textContent = `${edadLabel}${caso.aula_nombre || 'Sin aula'} · Docente: ${caso.docente_nombre || 'Por asignar'}`;
+  detalleMeta.textContent = `${cedLabel}${edadLabel}${formatAulaTag(caso)} · Docente: ${caso.docente_nombre || 'Por asignar'}`;
   detalleEstadoSelect.value = caso.estado;
 
   const puntajeLabel = caso.ultimo_puntaje ? `${caso.ultimo_puntaje} / 5` : '-';
@@ -293,6 +435,106 @@ function renderDetalleCaso(caso, observaciones) {
     caso.ultima_observacion || 'Sin descripción registrada en el último reporte docente.';
 
   renderObservaciones(observaciones);
+}
+
+function renderReportes(reportes) {
+  clearElement(deceReportesContainer);
+  if (!reportes || reportes.length === 0) {
+    const p = document.createElement('p');
+    p.className = 'text-secondary';
+    p.style.marginBottom = '0';
+    p.textContent = 'No hay registros consolidados para el periodo seleccionado.';
+    deceReportesContainer.appendChild(p);
+    return;
+  }
+
+  const wrap = document.createElement('div');
+  wrap.className = 'table-wrap';
+  const table = document.createElement('table');
+  table.className = 'data-table';
+  const thead = document.createElement('thead');
+  const htr = document.createElement('tr');
+  ['AULA', 'CURSO / PARALELO', 'TOTAL CASOS', 'PENDIENTES', 'EN ACOMPAÑAMIENTO', 'CERRADOS', 'PROMEDIO'].forEach((t) => {
+    const th = document.createElement('th');
+    th.textContent = t;
+    htr.appendChild(th);
+  });
+  thead.appendChild(htr);
+  table.appendChild(thead);
+
+  const tbody = document.createElement('tbody');
+  reportes.forEach((r) => {
+    const tr = document.createElement('tr');
+    const tdAula = document.createElement('td');
+    tdAula.style.fontWeight = '800';
+    tdAula.textContent = `Aula ${r.aula_nombre}`;
+
+    const tdCp = document.createElement('td');
+    tdCp.textContent = `${r.aula_curso || r.aula_nivel}${r.aula_paralelo ? ` "${r.aula_paralelo}"` : ''}`;
+
+    const tdTot = document.createElement('td');
+    tdTot.textContent = String(r.total_casos || 0);
+
+    const tdPen = document.createElement('td');
+    tdPen.textContent = String(r.pendientes_revision || 0);
+
+    const tdAcomp = document.createElement('td');
+    tdAcomp.textContent = String(r.en_acompanamiento || 0);
+
+    const tdCer = document.createElement('td');
+    tdCer.textContent = String(r.cerrados || 0);
+
+    const tdProm = document.createElement('td');
+    tdProm.textContent = r.promedio_puntaje ? `${Number(r.promedio_puntaje).toFixed(1)} / 5` : '—';
+
+    tr.appendChild(tdAula);
+    tr.appendChild(tdCp);
+    tr.appendChild(tdTot);
+    tr.appendChild(tdPen);
+    tr.appendChild(tdAcomp);
+    tr.appendChild(tdCer);
+    tr.appendChild(tdProm);
+    tbody.appendChild(tr);
+  });
+  table.appendChild(tbody);
+  wrap.appendChild(table);
+  deceReportesContainer.appendChild(wrap);
+}
+
+async function loadReportes() {
+  if (state.previewMode) {
+    renderReportes([
+      {
+        aula_nombre: '303',
+        aula_curso: 'Inicial 1',
+        aula_paralelo: 'A',
+        total_casos: 1,
+        pendientes_revision: 1,
+        en_acompanamiento: 0,
+        cerrados: 0,
+        promedio_puntaje: 2.0
+      },
+      {
+        aula_nombre: '305',
+        aula_curso: 'Inicial 2',
+        aula_paralelo: 'A',
+        total_casos: 1,
+        pendientes_revision: 0,
+        en_acompanamiento: 1,
+        cerrados: 0,
+        promedio_puntaje: 2.0
+      }
+    ]);
+    return;
+  }
+
+  try {
+    const q = state.reportePeriodo ? `?periodoLectivo=${encodeURIComponent(state.reportePeriodo)}` : '';
+    const res = await apiRequest(`/api/dece/reportes${q}`);
+    renderReportes(res.data.reportes || []);
+  } catch (error) {
+    showBanner(deceFeedbackAlert, 'error', error.message);
+  }
 }
 
 async function selectCaso(casoId) {
@@ -320,14 +562,20 @@ async function selectCaso(casoId) {
 }
 
 function applyPreviewFilters() {
+  const q = state.search.trim().toLowerCase();
   const filtered = PREVIEW_CASOS.filter((item) => {
     const matchesAula = !state.filterAulaId || String(item.aula_id) === state.filterAulaId;
     const matchesEstado = !state.filterEstado || item.estado === state.filterEstado;
-    return matchesAula && matchesEstado;
+    const matchesCurso = !state.filterCurso || item.aula_curso === state.filterCurso;
+    const matchesPar = !state.filterParalelo || item.aula_paralelo === state.filterParalelo;
+    const hay = `${item.alumno_nombres} ${item.alumno_apellidos} ${item.alumno_cedula || ''} ${item.aula_nombre} ${item.aula_curso} ${item.aula_paralelo}`.toLowerCase();
+    const matchesSearch = !q || hay.includes(q);
+    return matchesAula && matchesEstado && matchesCurso && matchesPar && matchesSearch;
   });
 
   state.aulas = PREVIEW_AULAS;
   state.casos = filtered;
+  state.pagination = { total: filtered.length, page: 1, pageSize: 10, totalPages: 1 };
 
   renderAulasFilter(state.aulas);
   renderKpis(computePreviewKpis(PREVIEW_CASOS));
@@ -342,20 +590,29 @@ function applyPreviewFilters() {
 
   renderCasosList(state.casos);
   renderDetalleCaso(state.selectedCasoDetalle, state.selectedObservaciones);
+  loadReportes();
 }
 
 const PREVIEW_FALLBACK_STATUSES = new Set([0, 401, 403, 404, 503]);
 
 function buildPanelQuery() {
-  const params = new URLSearchParams();
+  const params = new URLSearchParams({ page: String(state.page), pageSize: '10' });
   if (state.filterAulaId) {
     params.set('aulaId', state.filterAulaId);
   }
   if (state.filterEstado) {
     params.set('estado', state.filterEstado);
   }
-  const query = params.toString();
-  return query ? `?${query}` : '';
+  if (state.filterCurso) {
+    params.set('curso', state.filterCurso);
+  }
+  if (state.filterParalelo) {
+    params.set('paralelo', state.filterParalelo);
+  }
+  if (state.search) {
+    params.set('search', state.search);
+  }
+  return `?${params.toString()}`;
 }
 
 function enablePreviewMode() {
@@ -364,7 +621,7 @@ function enablePreviewMode() {
   showBanner(
     deceModeBanner,
     'info',
-    'Avance del Módulo DECE en modo vista previa: el endpoint /api/dece y el acceso DECE aún están pendientes de integración general. Puedes probar filtros, cambio de estado y bitácora interna.'
+    'Avance del Módulo DECE en modo vista previa: inicia sesión con una cuenta DECE para consultar y gestionar los casos reales de PostgreSQL.'
   );
   applyPreviewFilters();
 }
@@ -394,6 +651,12 @@ async function loadPanel() {
 
     state.aulas = data.aulas || [];
     state.casos = data.casos || [];
+    state.pagination = data.pagination || {
+      total: state.casos.length,
+      page: 1,
+      pageSize: 10,
+      totalPages: 1
+    };
 
     renderAulasFilter(state.aulas);
     renderKpis(data.kpis || {});
@@ -408,14 +671,90 @@ async function loadPanel() {
   }
 }
 
+let deceSearchTimer = null;
+deceSearchInput.addEventListener('input', () => {
+  clearTimeout(deceSearchTimer);
+  deceSearchTimer = setTimeout(() => {
+    state.search = deceSearchInput.value.trim();
+    state.page = 1;
+    loadPanel();
+  }, 250);
+});
+
+filterCursoSelect.addEventListener('change', () => {
+  state.filterCurso = filterCursoSelect.value;
+  state.page = 1;
+  loadPanel();
+});
+
+filterParaleloSelect.addEventListener('change', () => {
+  state.filterParalelo = filterParaleloSelect.value;
+  state.page = 1;
+  loadPanel();
+});
+
 filterAulaSelect.addEventListener('change', () => {
   state.filterAulaId = filterAulaSelect.value;
+  state.page = 1;
   loadPanel();
+});
+
+btnPickDeceAula.addEventListener('click', () => {
+  const cursos = Array.from(new Set(state.aulas.map((a) => a.curso).filter(Boolean))).sort();
+  const paralelos = Array.from(new Set(state.aulas.map((a) => a.paralelo).filter(Boolean))).sort();
+  openSelectorModal({
+    title: 'Filtrar casos por aula',
+    searchPlaceholder: 'Buscar por código numérico, curso o paralelo...',
+    filters: [
+      {
+        key: 'curso',
+        label: 'Curso',
+        options: [{ value: '', label: 'Todos los cursos' }, ...cursos.map((c) => ({ value: c, label: c }))]
+      },
+      {
+        key: 'paralelo',
+        label: 'Paralelo',
+        options: [{ value: '', label: 'Paralelo' }, ...paralelos.map((p) => ({ value: p, label: `Paralelo ${p}` }))]
+      }
+    ],
+    items: state.aulas,
+    filterPredicate: (item, f) => {
+      if (f.curso && item.curso !== f.curso) {
+        return false;
+      }
+      if (f.paralelo && item.paralelo !== f.paralelo) {
+        return false;
+      }
+      return true;
+    },
+    renderItem: (aula) => ({
+      id: aula.id,
+      title: formatAulaTag(aula),
+      subtitle: `${aula.nivel} · Periodo ${aula.periodo_lectivo}`,
+      badge: `Aula ${aula.nombre}`,
+      badgeClass: 'badge badge-lavender'
+    }),
+    selectedId: state.filterAulaId || null,
+    allowEmpty: true,
+    emptyLabel: 'Todas las aulas',
+    onConfirm: (aula) => {
+      state.filterAulaId = aula ? String(aula.id) : '';
+      filterAulaSelect.value = state.filterAulaId;
+      state.page = 1;
+      loadPanel();
+    }
+  });
 });
 
 filterEstadoSelect.addEventListener('change', () => {
   state.filterEstado = filterEstadoSelect.value;
+  state.page = 1;
   loadPanel();
+});
+
+reportePeriodoSelect.addEventListener('change', () => {
+  state.reportePeriodo = reportePeriodoSelect.value;
+  loadReportes();
 });
 
 detalleEstadoSelect.addEventListener('change', async () => {
@@ -441,7 +780,7 @@ detalleEstadoSelect.addEventListener('change', async () => {
       body: JSON.stringify({ estado: nuevoEstado })
     });
     showBanner(deceFeedbackAlert, 'success', 'Estado del caso actualizado correctamente.');
-    await loadPanel();
+    await Promise.all([loadPanel(), loadReportes()]);
   } catch (error) {
     showBanner(deceFeedbackAlert, 'error', error.message);
   }
@@ -492,7 +831,7 @@ observacionForm.addEventListener('submit', async (event) => {
     });
     observacionForm.reset();
     showBanner(deceFeedbackAlert, 'success', 'Observación interna registrada correctamente.');
-    await selectCaso(state.selectedCasoId);
+    await Promise.all([selectCaso(state.selectedCasoId), loadReportes()]);
   } catch (error) {
     showBanner(deceFeedbackAlert, 'error', error.message);
   }
@@ -547,4 +886,7 @@ async function initDeceSession() {
     );
   }
   await loadPanel();
+  if (!state.previewMode) {
+    await loadReportes();
+  }
 })();

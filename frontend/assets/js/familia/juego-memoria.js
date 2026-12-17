@@ -1,3 +1,4 @@
+import { apiRequest } from '../api.js';
 import { resolvePath } from '../config.js';
 
 const PAIRS = [
@@ -14,8 +15,10 @@ const btnReiniciarJuego = document.getElementById('btnReiniciarJuego');
 let cards = [];
 let flippedIndices = [];
 let matchedPairIds = new Set();
+let attempts = 0;
 let locked = false;
 let pendingTimeoutId = null;
+let activeAlumnoId = null;
 
 function clearPendingTimeout() {
   if (pendingTimeoutId !== null) {
@@ -63,6 +66,28 @@ function renderBoard() {
   });
 }
 
+async function persistVictoryAndRedirect() {
+  if (activeAlumnoId) {
+    try {
+      await apiRequest(`/api/infantil/alumnos/${encodeURIComponent(activeAlumnoId)}/juegos/resultados`, {
+        method: 'POST',
+        body: JSON.stringify({
+          juegoCodigo: 'BOSQUE_PAREJAS',
+          parejasEncontradas: PAIRS.length,
+          intentosTotales: attempts,
+          estrellas: 3,
+          completado: true,
+          puntosOtorgados: 15
+        })
+      });
+    } catch {
+      // Continuar a pantalla de resultados incluso si falla el guardado en vista previa
+    }
+  }
+  const suffix = activeAlumnoId ? `?alumnoId=${encodeURIComponent(activeAlumnoId)}` : '';
+  window.location.href = resolvePath(`/pages/familia/juego-resultados.html${suffix}`);
+}
+
 function handleFlip(index) {
   if (locked || flippedIndices.includes(index)) {
     return;
@@ -72,6 +97,7 @@ function handleFlip(index) {
   renderBoard();
 
   if (flippedIndices.length === 2) {
+    attempts += 1;
     locked = true;
     const [firstIdx, secondIdx] = flippedIndices;
     const firstCard = cards[firstIdx];
@@ -92,7 +118,7 @@ function handleFlip(index) {
         clearPendingTimeout();
         pendingTimeoutId = setTimeout(() => {
           pendingTimeoutId = null;
-          window.location.href = resolvePath('/pages/familia/juego-resultados.html');
+          persistVictoryAndRedirect();
         }, 500);
       }
     } else {
@@ -117,6 +143,7 @@ function initGame() {
   cards = shuffle([...PAIRS, ...PAIRS]);
   flippedIndices = [];
   matchedPairIds = new Set();
+  attempts = 0;
   locked = false;
   [1, 2, 3].forEach((n) => {
     const badge = document.getElementById(`pairBadge${n}`);
@@ -140,3 +167,24 @@ document.addEventListener('keydown', (event) => {
 btnReiniciarJuego.addEventListener('click', initGame);
 
 initGame();
+
+(async () => {
+  try {
+    const meRes = await apiRequest('/api/auth/me');
+    const user = meRes?.data?.user;
+    if (!user || user.rol !== 'REPRESENTANTE') {
+      return;
+    }
+    const hijosRes = await apiRequest('/api/familia/hijos');
+    const hijos = hijosRes?.data?.hijos || [];
+    if (hijos.length === 0) {
+      return;
+    }
+    const urlParams = new URLSearchParams(window.location.search);
+    const paramId = urlParams.get('alumnoId');
+    const alumno = hijos.find((h) => String(h.id) === String(paramId)) || hijos[0];
+    activeAlumnoId = alumno.id;
+  } catch {
+    // Modo vista previa sin sesión representante activa
+  }
+})();

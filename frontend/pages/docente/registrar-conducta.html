@@ -121,7 +121,10 @@
             <div class="classroom-toolbar-top">
               <div class="form-group" style="margin-bottom: 0;">
                 <label for="aulaSelect" class="form-label">Aula de trabajo</label>
-                <select id="aulaSelect" class="form-control"></select>
+                <div style="display: flex; gap: 6px; align-items: center;">
+                  <select id="aulaSelect" class="form-control" style="flex: 1;"></select>
+                  <button type="button" id="btnPickAulaModal" class="btn btn-lavender btn-sm hidden">Buscar aula</button>
+                </div>
               </div>
               <div class="form-group" style="margin-bottom: 0;">
                 <label for="alumnoSearchInput" class="form-label">Buscar estudiante</label>
@@ -129,17 +132,24 @@
                   type="search"
                   id="alumnoSearchInput"
                   class="form-control"
-                  placeholder="Escribe nombre o apellido..."
+                  maxlength="100"
+                  placeholder="Nombre, apellido, cédula, aula, curso o paralelo..."
                 />
               </div>
               <div class="form-group" style="margin-bottom: 0;">
-                <label for="alumnoSelect" class="form-label">Selección rápida</label>
-                <select id="alumnoSelect" class="form-control"></select>
+                <label class="form-label">Búsqueda rápida (todas tus aulas)</label>
+                <button type="button" id="btnPickAlumnoModal" class="btn btn-lavender btn-sm">
+                  Seleccionar estudiante...
+                </button>
               </div>
             </div>
           </section>
 
           <div id="studentCardsGrid" class="student-select-grid"></div>
+          <div id="studentPaginationBar" class="pagination-bar hidden">
+            <span id="studentPaginationInfo"></span>
+            <div id="studentPaginationPages" class="pagination-pages"></div>
+          </div>
         </section>
 
         <!-- ETAPA 2: Ficha de seguimiento del estudiante -->

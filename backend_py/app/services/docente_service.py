@@ -42,6 +42,8 @@ async def get_panel_data(
     aula_id_param: str | None = None,
     search: str = "",
     filtro: str = "todos",
+    curso: str = "",
+    paralelo: str = "",
     page_param: str | None = None,
 ) -> dict[str, Any]:
     docente_id = int(user["docenteId"])
@@ -55,8 +57,9 @@ async def get_panel_data(
             "alumnos": {"total": 0, "page": 1, "pageSize": 6, "totalPages": 1, "items": []},
         }
 
-    requested_aula_id = parse_positive_int(aula_id_param)
-    aula_activa = aulas[0]
+    is_all_aulas = (aula_id_param or "").strip().lower() == "todas"
+    requested_aula_id = None if is_all_aulas else parse_positive_int(aula_id_param)
+    aula_activa = None if is_all_aulas else aulas[0]
     if requested_aula_id:
         found = next((item for item in aulas if item["id"] == requested_aula_id), None)
         if not found:
@@ -65,14 +68,24 @@ async def get_panel_data(
 
     clean_search = search.strip()[:100]
     clean_filtro = filtro if filtro in {"todos", "seguimiento", "sin_novedades"} else "todos"
+    clean_curso = curso.strip()[:60]
+    clean_paralelo = paralelo.strip()[:10]
     page = min(parse_positive_int(page_param) or 1, 100)
     page_size = 6
 
-    kpis = await docente_repository.get_aula_kpis(aula_activa["id"])
+    all_aula_ids = [int(a["id"]) for a in aulas]
+    kpis = (
+        await docente_repository.get_multi_aulas_kpis(all_aula_ids)
+        if is_all_aulas
+        else await docente_repository.get_aula_kpis(aula_activa["id"])
+    )
     alumnos_res = await docente_repository.find_alumnos_by_aula(
-        aula_id=aula_activa["id"],
+        aula_id=None if is_all_aulas else aula_activa["id"],
+        aula_ids=all_aula_ids if is_all_aulas else None,
         search=clean_search,
         filtro=clean_filtro,
+        curso=clean_curso,
+        paralelo=clean_paralelo,
         page=page,
         page_size=page_size,
     )
@@ -81,9 +94,12 @@ async def get_panel_data(
     if page > total_pages and alumnos_res["total"] > 0:
         page = total_pages
         alumnos_res = await docente_repository.find_alumnos_by_aula(
-            aula_id=aula_activa["id"],
+            aula_id=None if is_all_aulas else aula_activa["id"],
+            aula_ids=all_aula_ids if is_all_aulas else None,
             search=clean_search,
             filtro=clean_filtro,
+            curso=clean_curso,
+            paralelo=clean_paralelo,
             page=page,
             page_size=page_size,
         )
@@ -107,7 +123,14 @@ async def get_categorias() -> list[dict[str, Any]]:
 
 
 async def list_alumnos_disponibles(
-    user: dict[str, Any], aula_id_param: str | None = None
+    user: dict[str, Any],
+    aula_id_param: str | None = None,
+    all_aulas: bool = False,
+    search: str = "",
+    curso: str = "",
+    paralelo: str = "",
+    page_param: str | None = None,
+    page_size_param: str | None = None,
 ) -> dict[str, Any]:
     if user.get("esAdministrador"):
         aulas = await docente_repository.find_all_active_aulas()
@@ -115,21 +138,74 @@ async def list_alumnos_disponibles(
         aulas = await docente_repository.find_aulas_assigned_to_docente(int(user["docenteId"]))
 
     if not aulas:
-        return {"aulas": [], "alumnos": []}
+        return {
+            "aulas": [],
+            "alumnos": [],
+            "pagination": {"total": 0, "page": 1, "pageSize": 20, "totalPages": 1},
+        }
 
-    target_aula_id = aulas[0]["id"]
-    if aula_id_param:
-        parsed_id = parse_positive_int(aula_id_param)
-        if not parsed_id:
-            raise AppError(400, "Identificador de aula inválido.")
-        if not any(a["id"] == parsed_id for a in aulas):
-            raise AppError(403, "No tienes acceso al aula solicitada.")
-        target_aula_id = parsed_id
+    clean_search = search.strip()[:100]
+    clean_curso = curso.strip()[:60]
+    clean_paralelo = paralelo.strip()[:10]
+    page = min(parse_positive_int(page_param) or 1, 500)
+    default_size = 12 if (all_aulas or page_param or clean_search) else 100
+    page_size = min(parse_positive_int(page_size_param) or default_size, 100)
 
-    alumnos_res = await docente_repository.find_alumnos_by_aula(
-        aula_id=target_aula_id, page=1, page_size=100
-    )
-    return {"aulas": aulas, "aulaId": target_aula_id, "alumnos": alumnos_res["items"]}
+    target_aula_id: int | None = None
+    if all_aulas and not (aula_id_param and aula_id_param.strip()):
+        alumnos_res = await docente_repository.find_alumnos_by_aula(
+            aula_id=None,
+            aula_ids=[int(a["id"]) for a in aulas],
+            search=clean_search,
+            curso=clean_curso,
+            paralelo=clean_paralelo,
+            page=page,
+            page_size=page_size,
+        )
+    else:
+        target_aula_id = aulas[0]["id"]
+        if aula_id_param and aula_id_param.strip():
+            parsed_id = parse_positive_int(aula_id_param)
+            if not parsed_id:
+                raise AppError(400, "Identificador de aula inválido.")
+            if not any(a["id"] == parsed_id for a in aulas):
+                raise AppError(403, "No tienes acceso al aula solicitada.")
+            target_aula_id = parsed_id
+
+        alumnos_res = await docente_repository.find_alumnos_by_aula(
+            aula_id=target_aula_id,
+            search=clean_search,
+            curso=clean_curso,
+            paralelo=clean_paralelo,
+            page=page,
+            page_size=page_size,
+        )
+
+    total = alumnos_res["total"]
+    total_pages = max(1, math.ceil(total / page_size))
+    if page > total_pages and total > 0:
+        page = total_pages
+        alumnos_res = await docente_repository.find_alumnos_by_aula(
+            aula_id=target_aula_id,
+            aula_ids=None if target_aula_id is not None else [int(a["id"]) for a in aulas],
+            search=clean_search,
+            curso=clean_curso,
+            paralelo=clean_paralelo,
+            page=page,
+            page_size=page_size,
+        )
+
+    return {
+        "aulas": aulas,
+        "aulaId": target_aula_id,
+        "alumnos": alumnos_res["items"],
+        "pagination": {
+            "total": total,
+            "page": page,
+            "pageSize": page_size,
+            "totalPages": total_pages,
+        },
+    }
 
 
 async def ensure_docente_can_access_aula(user: dict[str, Any], aula_id: int) -> None:
@@ -489,8 +565,13 @@ async def generar_codigo_vinculacion(
 
 
 async def listar_codigos_vinculacion(
-    user: dict[str, Any], alumno_id_param: str | None = None
-) -> list[dict[str, Any]]:
+    user: dict[str, Any],
+    alumno_id_param: str | None = None,
+    search: str = "",
+    estado: str = "",
+    page_param: str | None = None,
+    page_size_param: str | None = None,
+) -> dict[str, Any]:
     alumno_id = None
     if alumno_id_param and alumno_id_param.strip():
         alumno_id = parse_positive_int(alumno_id_param)
@@ -498,11 +579,44 @@ async def listar_codigos_vinculacion(
             raise AppError(400, "Identificador de alumno inválido.")
         await ensure_docente_can_access_alumno(user, alumno_id)
 
-    return await docente_repository.list_codes_for_docente(
+    clean_estado = estado.strip().upper()
+    if clean_estado and clean_estado not in {"ACTIVO", "USADO", "VENCIDO", "REVOCADO"}:
+        raise AppError(400, "El estado de código seleccionado no es válido.")
+
+    page = min(parse_positive_int(page_param), 500) if page_param else None
+    page_size = min(parse_positive_int(page_size_param) or 12, 100)
+
+    res = await docente_repository.list_codes_for_docente(
         docente_id=int(user["docenteId"]),
         es_administrador=bool(user.get("esAdministrador")),
         alumno_id=alumno_id,
+        search=search.strip()[:100],
+        estado=clean_estado,
+        page=page,
+        page_size=page_size,
     )
+    total = res["total"]
+    total_pages = 1 if page is None else max(1, math.ceil(total / page_size))
+    safe_page = 1 if page is None else min(page, total_pages)
+    if page is not None and page > total_pages and total > 0:
+        res = await docente_repository.list_codes_for_docente(
+            docente_id=int(user["docenteId"]),
+            es_administrador=bool(user.get("esAdministrador")),
+            alumno_id=alumno_id,
+            search=search.strip()[:100],
+            estado=clean_estado,
+            page=safe_page,
+            page_size=page_size,
+        )
+    return {
+        "codigos": res["items"],
+        "pagination": {
+            "total": total,
+            "page": safe_page,
+            "pageSize": page_size if page is not None else max(total, 1),
+            "totalPages": total_pages,
+        },
+    }
 
 
 async def revocar_codigo_vinculacion(user: dict[str, Any], codigo_id_param: str) -> dict[str, Any]:

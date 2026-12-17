@@ -67,11 +67,30 @@
 
         <div class="dece-master-detail">
           <section class="card">
-            <h2 style="font-size: 1.08rem; font-weight: 800; margin-bottom: 14px;">Casos para seguimiento</h2>
+            <h2 style="font-size: 1.08rem; font-weight: 800; margin-bottom: 12px;">Casos para seguimiento</h2>
+            <div class="form-group" style="margin-bottom: 10px;">
+              <input
+                type="search"
+                id="deceSearchInput"
+                class="form-control"
+                maxlength="100"
+                placeholder="Buscar por alumno, cédula, aula, curso o paralelo..."
+                aria-label="Buscar casos DECE"
+              />
+            </div>
             <div class="dece-filters-row">
-              <select id="filterAulaSelect" class="form-control" aria-label="Filtrar por aula">
-                <option value="">Todas las aulas</option>
+              <select id="filterCursoSelect" class="form-control" aria-label="Filtrar por curso">
+                <option value="">Todos los cursos</option>
               </select>
+              <select id="filterParaleloSelect" class="form-control" aria-label="Filtrar por paralelo">
+                <option value="">Todos los paralelos</option>
+              </select>
+              <div style="display: flex; gap: 6px; align-items: center;">
+                <select id="filterAulaSelect" class="form-control" aria-label="Filtrar por aula" style="flex: 1;">
+                  <option value="">Todas las aulas</option>
+                </select>
+                <button type="button" id="btnPickDeceAula" class="btn btn-lavender btn-sm hidden" title="Buscar aula">Buscar</button>
+              </div>
               <select id="filterEstadoSelect" class="form-control" aria-label="Filtrar por estado">
                 <option value="">Todos los estados</option>
                 <option value="PENDIENTE_REVISION">Pendiente de revisión</option>
@@ -81,6 +100,10 @@
             </div>
 
             <div id="casosListContainer" style="min-width: 0; overflow-wrap: anywhere;"></div>
+            <div id="decePaginationBar" class="pagination-bar hidden">
+              <span id="decePaginationInfo"></span>
+              <div id="decePaginationPages" class="pagination-pages"></div>
+            </div>
 
             <p class="text-secondary" style="font-size: 0.8rem; margin-top: 14px; margin-bottom: 0;">
               Acceso restringido al equipo de orientación y bienestar.
@@ -165,16 +188,21 @@
           </section>
         </div>
 
-        <section class="card dece-reports-wip" id="reportes-dece">
-          <div class="page-header-row" style="margin-bottom: 8px;">
+        <section class="card" id="reportes-dece" style="margin-top: 22px;">
+          <div class="page-header-row" style="margin-bottom: 12px;">
             <div>
-              <h2 style="font-size: 1.05rem; font-weight: 800; margin-bottom: 4px;">Reportes de bienestar</h2>
+              <h2 style="font-size: 1.05rem; font-weight: 800; margin-bottom: 4px;">Reportes de bienestar por aula</h2>
               <p class="text-secondary" style="font-size: 0.88rem; margin-bottom: 0;">
-                Módulo en desarrollo para el próximo hito: consolidado de casos cerrados y estadísticas por aula.
+                Consolidado institucional de casos por código de aula, curso, paralelo y promedio conductual.
               </p>
             </div>
-            <span class="badge badge-yellow">Próxima iteración</span>
+            <div style="display: flex; gap: 8px; align-items: center;">
+              <select id="reportePeriodoSelect" class="form-control" style="min-width: 160px;" aria-label="Filtrar reporte por periodo">
+                <option value="">Todos los periodos</option>
+              </select>
+            </div>
           </div>
+          <div id="deceReportesContainer"></div>
         </section>
       </main>
     </div>

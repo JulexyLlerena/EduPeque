@@ -57,39 +57,39 @@ DECE_ROLES = (
 PARENTESCOS = ("Madre", "Padre", "Representante legal", "Abuela", "Abuelo", "Tía")
 
 AULA_DEFS_ACTIVE = (
-    ("Aula Girasoles", "Inicial 1", 28),
-    ("Aula Mariposas", "Inicial 1", 28),
-    ("Aula Colibríes", "Inicial 1", 28),
-    ("Aula Semillitas", "Inicial 1", 28),
-    ("Aula Luceros", "Inicial 1", 28),
-    ("Aula Arcoiris", "Inicial 1", 30),
-    ("Aula Estrellas", "Inicial 2", 30),
-    ("Aula Nubes", "Inicial 2", 30),
-    ("Aula Cometas", "Inicial 2", 30),
-    ("Aula Abejitas", "Inicial 2", 30),
-    ("Aula Pequeños Exploradores", "Inicial 2", 30),
-    ("Aula Bosque Encantado", "Inicial 2", 30),
-    ("Aula Rayitos de Sol", "Inicial 2", 30),
-    ("Aula Caracoles", "Inicial 2", 30),
-    ("Aula Horizontes", "Preparatoria", 32),
-    ("Aula Pioneros", "Preparatoria", 32),
-    ("Aula Aventureros", "Preparatoria", 32),
-    ("Aula Creadores", "Preparatoria", 32),
-    ("Aula Descubridores", "Preparatoria", 32),
-    ("Aula Talentos", "Preparatoria", 32),
+    ("101", "Educación Inicial", "Inicial 1", "B", 28),
+    ("102", "Educación Inicial", "Inicial 1", "C", 28),
+    ("103", "Educación Inicial", "Inicial 1", "D", 28),
+    ("104", "Educación Inicial", "Inicial 1", "E", 28),
+    ("105", "Educación Inicial", "Inicial 1", "F", 28),
+    ("106", "Educación Inicial", "Inicial 1", "G", 30),
+    ("201", "Educación Inicial", "Inicial 2", "B", 30),
+    ("202", "Educación Inicial", "Inicial 2", "C", 30),
+    ("203", "Educación Inicial", "Inicial 2", "D", 30),
+    ("204", "Educación Inicial", "Inicial 2", "E", 30),
+    ("205", "Educación Inicial", "Inicial 2", "F", 30),
+    ("206", "Educación Inicial", "Inicial 2", "G", 30),
+    ("207", "Educación Inicial", "Inicial 2", "H", 30),
+    ("208", "Educación Inicial", "Inicial 2", "I", 30),
+    ("401", "Educación General Básica", "1.º EGB (Preparatoria)", "A", 32),
+    ("402", "Educación General Básica", "1.º EGB (Preparatoria)", "B", 32),
+    ("403", "Educación General Básica", "1.º EGB (Preparatoria)", "C", 32),
+    ("404", "Educación General Básica", "1.º EGB (Preparatoria)", "D", 32),
+    ("405", "Educación General Básica", "1.º EGB (Preparatoria)", "E", 32),
+    ("406", "Educación General Básica", "1.º EGB (Preparatoria)", "F", 32),
 )
 
 AULA_DEFS_PAST = (
-    ("Aula Girasoles", "Inicial 1", 28),
-    ("Aula Mariposas", "Inicial 1", 28),
-    ("Aula Colibríes", "Inicial 1", 28),
-    ("Aula Estrellas", "Inicial 2", 30),
-    ("Aula Nubes", "Inicial 2", 30),
-    ("Aula Cometas", "Inicial 2", 30),
-    ("Aula Abejitas", "Inicial 2", 30),
-    ("Aula Horizontes", "Preparatoria", 30),
-    ("Aula Pioneros", "Preparatoria", 30),
-    ("Aula Aventureros", "Preparatoria", 30),
+    ("101", "Educación Inicial", "Inicial 1", "A", 28),
+    ("102", "Educación Inicial", "Inicial 1", "B", 28),
+    ("103", "Educación Inicial", "Inicial 1", "C", 28),
+    ("201", "Educación Inicial", "Inicial 2", "A", 30),
+    ("202", "Educación Inicial", "Inicial 2", "B", 30),
+    ("203", "Educación Inicial", "Inicial 2", "C", 30),
+    ("204", "Educación Inicial", "Inicial 2", "D", 30),
+    ("401", "Educación General Básica", "1.º EGB (Preparatoria)", "A", 30),
+    ("402", "Educación General Básica", "1.º EGB (Preparatoria)", "B", 30),
+    ("403", "Educación General Básica", "1.º EGB (Preparatoria)", "C", 30),
 )
 
 OBS_BY_CATEGORY = {
@@ -224,26 +224,26 @@ def _gen_unique_codes(rng: random.Random, count: int, existing: set[str]) -> lis
 
 def _insert_aulas(conn: psycopg.Connection) -> tuple[list[int], list[int]]:
     active_ids: list[int] = []
-    for nombre, nivel, cap in AULA_DEFS_ACTIVE:
+    for nombre, nivel, curso, paralelo, cap in AULA_DEFS_ACTIVE:
         row = conn.execute(
             """
-            INSERT INTO aulas (nombre, nivel, periodo_lectivo, capacidad, activa)
-            VALUES (%s, %s, '2026-2027', %s, TRUE)
+            INSERT INTO aulas (nombre, nivel, curso, paralelo, periodo_lectivo, capacidad, activa)
+            VALUES (%s, %s, %s, %s, '2026-2027', %s, TRUE)
             RETURNING id
             """,
-            (nombre, nivel, cap),
+            (nombre, nivel, curso, paralelo, cap),
         ).fetchone()
         active_ids.append(int(row[0]))
 
     past_ids: list[int] = []
-    for nombre, nivel, cap in AULA_DEFS_PAST:
+    for nombre, nivel, curso, paralelo, cap in AULA_DEFS_PAST:
         row = conn.execute(
             """
-            INSERT INTO aulas (nombre, nivel, periodo_lectivo, capacidad, activa)
-            VALUES (%s, %s, '2025-2026', %s, FALSE)
+            INSERT INTO aulas (nombre, nivel, curso, paralelo, periodo_lectivo, capacidad, activa)
+            VALUES (%s, %s, %s, %s, '2025-2026', %s, FALSE)
             RETURNING id
             """,
-            (nombre, nivel, cap),
+            (nombre, nivel, curso, paralelo, cap),
         ).fetchone()
         past_ids.append(int(row[0]))
 

@@ -87,8 +87,18 @@
                   id="searchAlumnoInput"
                   class="form-control"
                   maxlength="100"
-                  placeholder="Buscar alumno..."
+                  placeholder="Buscar por nombre, apellido, cédula, aula, curso o paralelo..."
                 />
+              </div>
+              <div class="filter-field-select">
+                <select id="filterCursoSelect" class="form-control" aria-label="Filtrar por curso">
+                  <option value="">Todos los cursos</option>
+                </select>
+              </div>
+              <div class="filter-field-select" style="flex: 0 1 130px;">
+                <select id="filterParaleloSelect" class="form-control" aria-label="Filtrar por paralelo">
+                  <option value="">Paralelo</option>
+                </select>
               </div>
               <div class="filter-field-select">
                 <select id="filterAlumnoSelect" class="form-control">

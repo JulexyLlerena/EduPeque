@@ -1,6 +1,7 @@
 import { apiRequest } from '../api.js';
 import { requireDocenteSession } from '../auth-guard.js';
 import { resolvePath } from '../config.js';
+import { openSelectorModal } from '../selector-modal.js';
 import {
   clearElement,
   formatDateTimeEs,
@@ -10,6 +11,7 @@ import {
 } from '../ui.js';
 
 const state = {
+  aulas: [],
   alumnos: [],
   alumnoId: null,
   fechaInicio: '',
@@ -26,7 +28,8 @@ const ESTADO_BADGES = {
 };
 
 const historialAlert = document.getElementById('historialAlert');
-const alumnoSelect = document.getElementById('alumnoSelect');
+const alumnoSelectedName = document.getElementById('alumnoSelectedName');
+const btnPickHistorialAlumno = document.getElementById('btnPickHistorialAlumno');
 const studentAvatar = document.getElementById('studentAvatar');
 const studentMeta = document.getElementById('studentMeta');
 const studentEstadoConductaBadge = document.getElementById('studentEstadoConductaBadge');
@@ -106,7 +109,12 @@ function renderTable(registros) {
     tdFecha.appendChild(timeTag);
 
     const tdAula = document.createElement('td');
-    tdAula.textContent = item.aula_nombre || '—';
+    const cpTxt = item.aula_curso
+      ? `${item.aula_curso}${item.aula_paralelo ? ` "${item.aula_paralelo}"` : ''}`
+      : '';
+    tdAula.textContent = item.aula_nombre
+      ? `Aula ${item.aula_nombre}${cpTxt ? ` · ${cpTxt}` : ''}`
+      : '—';
 
     const tdCategoria = document.createElement('td');
     const catName = document.createElement('div');
@@ -155,6 +163,18 @@ function renderTable(registros) {
   paginationBar.classList.remove('hidden');
   paginationInfo.textContent = `Mostrando ${registros.items.length} de ${registros.total} registros · Más recientes primero`;
 
+  if (registros.page > 1) {
+    const prevBtn = document.createElement('button');
+    prevBtn.type = 'button';
+    prevBtn.className = 'page-btn';
+    prevBtn.textContent = '← Anterior';
+    prevBtn.addEventListener('click', () => {
+      state.page = registros.page - 1;
+      loadHistorial();
+    });
+    paginationPages.appendChild(prevBtn);
+  }
+
   for (let p = 1; p <= registros.totalPages; p += 1) {
     const btn = document.createElement('button');
     btn.type = 'button';
@@ -183,6 +203,7 @@ function renderTable(registros) {
 async function loadHistorial() {
   hideBanner(historialAlert);
   if (!state.alumnoId) {
+    alumnoSelectedName.textContent = 'Sin alumnos disponibles';
     renderEmptyHistory('Todavía no hay alumnos asignados para consultar historial.');
     return;
   }
@@ -206,8 +227,14 @@ async function loadHistorial() {
     const { alumno, kpis, registros } = res.data;
 
     studentAvatar.src = getAvatarPath(alumno.avatar_codigo);
-    studentMeta.textContent = `${alumno.aula_nivel || '-'} · ${alumno.aula_nombre || 'Sin aula'} · ${alumno.edad} años`;
-    topbarContext.textContent = `Docentes / ${alumno.aula_nivel || 'Historial'} · ${alumno.aula_nombre || 'Alumno'}`;
+    alumnoSelectedName.textContent = `${alumno.nombres} ${alumno.apellidos}`;
+    const cedTxt = alumno.cedula ? `C.I. ${alumno.cedula} · ` : '';
+    const cursoTxt = alumno.aula_curso
+      ? `${alumno.aula_curso}${alumno.aula_paralelo ? ` "${alumno.aula_paralelo}"` : ''}`
+      : (alumno.aula_nivel || '-');
+    const aulaTxt = alumno.aula_nombre ? `Aula ${alumno.aula_nombre}` : 'Sin aula';
+    studentMeta.textContent = `${cedTxt}${aulaTxt} · ${cursoTxt} · ${alumno.edad} años`;
+    topbarContext.textContent = `Docentes / ${aulaTxt} · ${cursoTxt}`;
 
     if (studentEstadoConductaBadge) {
       const est = ESTADO_BADGES[alumno.estado_conducta_actual] || {
@@ -231,6 +258,56 @@ async function loadHistorial() {
     showBanner(historialAlert, 'error', error.message);
   }
 }
+
+btnPickHistorialAlumno.addEventListener('click', () => {
+  const cursos = Array.from(new Set(state.aulas.map((a) => a.curso).filter(Boolean))).sort();
+  const paralelos = Array.from(new Set(state.aulas.map((a) => a.paralelo).filter(Boolean))).sort();
+  openSelectorModal({
+    title: 'Seleccionar alumno para ver historial',
+    searchPlaceholder: 'Buscar por nombres, apellidos, cédula, aula, curso o paralelo...',
+    filters: [
+      {
+        key: 'curso',
+        label: 'Curso',
+        options: [{ value: '', label: 'Todos los cursos' }, ...cursos.map((c) => ({ value: c, label: c }))]
+      },
+      {
+        key: 'paralelo',
+        label: 'Paralelo',
+        options: [{ value: '', label: 'Paralelo' }, ...paralelos.map((p) => ({ value: p, label: `Paralelo ${p}` }))]
+      }
+    ],
+    fetchItems: async ({ search, filters, page }) => {
+      const p = new URLSearchParams({ allAulas: 'true', page: String(page), pageSize: '10' });
+      if (search.trim()) {
+        p.set('search', search.trim());
+      }
+      if (filters.curso) {
+        p.set('curso', filters.curso);
+      }
+      if (filters.paralelo) {
+        p.set('paralelo', filters.paralelo);
+      }
+      const res = await apiRequest(`/api/docente/alumnos?${p.toString()}`);
+      return { items: res.data.alumnos || [], pagination: res.data.pagination };
+    },
+    renderItem: (al) => ({
+      id: al.id,
+      title: `${al.nombres} ${al.apellidos}`,
+      subtitle: `C.I. ${al.cedula || '—'} · Aula ${al.aula_nombre || '—'}${al.aula_curso ? ` · ${al.aula_curso}${al.aula_paralelo ? ` "${al.aula_paralelo}"` : ''}` : ''}`,
+      badge: `${al.total_registros || 0} reg.`,
+      badgeClass: 'badge badge-lavender'
+    }),
+    selectedId: state.alumnoId,
+    onConfirm: (al) => {
+      if (al) {
+        state.alumnoId = Number(al.id);
+        state.page = 1;
+        loadHistorial();
+      }
+    }
+  });
+});
 
 [fechaInicioInput, fechaFinInput, categoriaFilterSelect].forEach((el) => {
   el.addEventListener('change', () => {
@@ -277,7 +354,7 @@ btnLimpiarFiltros.addEventListener('click', () => {
   try {
     const [catRes, alumRes] = await Promise.all([
       apiRequest('/api/docente/categorias'),
-      apiRequest('/api/docente/alumnos')
+      apiRequest('/api/docente/alumnos?allAulas=true&page=1&pageSize=12')
     ]);
 
     (catRes.data.categorias || []).forEach((cat) => {
@@ -287,39 +364,16 @@ btnLimpiarFiltros.addEventListener('click', () => {
       categoriaFilterSelect.appendChild(opt);
     });
 
+    state.aulas = alumRes.data.aulas || [];
     state.alumnos = alumRes.data.alumnos || [];
-    clearElement(alumnoSelect);
 
-    if (state.alumnos.length === 0) {
-      const opt = document.createElement('option');
-      opt.value = '';
-      opt.textContent = 'Todavía no hay alumnos registrados';
-      alumnoSelect.appendChild(opt);
-      studentMeta.textContent = '';
-      renderEmptyHistory('Todavía no hay alumnos registrados en tus aulas.');
-      return;
-    }
-
-    state.alumnos.forEach((al, idx) => {
-      const opt = document.createElement('option');
-      opt.value = String(al.id);
-      opt.textContent = `${al.nombres} ${al.apellidos}`;
-      if ((alumnoIdParam && String(al.id) === alumnoIdParam) || (!alumnoIdParam && idx === 0)) {
-        opt.selected = true;
-        state.alumnoId = al.id;
-      }
-      alumnoSelect.appendChild(opt);
-    });
-
-    if (!state.alumnoId && state.alumnos.length > 0) {
+    if (alumnoIdParam) {
+      state.alumnoId = Number(alumnoIdParam);
+    } else if (state.alumnos.length > 0) {
       state.alumnoId = state.alumnos[0].id;
+    } else {
+      btnPickHistorialAlumno.disabled = true;
     }
-
-    alumnoSelect.addEventListener('change', () => {
-      state.alumnoId = Number(alumnoSelect.value);
-      state.page = 1;
-      loadHistorial();
-    });
 
     await loadHistorial();
   } catch (error) {

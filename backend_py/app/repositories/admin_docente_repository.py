@@ -3,29 +3,79 @@ from typing import Any
 from app.core.database import get_connection, transaction
 
 
-async def list_docentes() -> list[dict[str, Any]]:
-    sql = """
+def _build_like_param(search: str) -> str:
+    return f"%{search.strip()}%"
+
+
+async def list_docentes(
+    search: str = "",
+    rol: str = "",
+    activo: bool | None = None,
+    page: int | None = None,
+    page_size: int = 12,
+) -> dict[str, Any]:
+    where_clauses = ["1=1"]
+    params: list[Any] = []
+
+    if search.strip():
+        like = _build_like_param(search)
+        params.extend([like, like, like, like, like])
+        where_clauses.append(
+            "(CONCAT(u.nombres, ' ', u.apellidos) ILIKE %s "
+            "OR COALESCE(u.cedula, '') ILIKE %s "
+            "OR u.correo ILIKE %s "
+            "OR COALESCE(d.especialidad, '') ILIKE %s "
+            "OR COALESCE(d.telefono_contacto, '') ILIKE %s)"
+        )
+    if rol == "admin":
+        where_clauses.append("d.es_administrador = TRUE")
+    elif rol == "docente":
+        where_clauses.append("d.es_administrador = FALSE")
+    if activo is not None:
+        params.append(activo)
+        where_clauses.append("(d.activo AND u.activo) = %s")
+
+    where_sql = " AND ".join(where_clauses)
+    count_sql = f"""
+        SELECT COUNT(*) AS total
+        FROM docentes d
+        INNER JOIN usuarios u ON u.id = d.usuario_id
+        WHERE {where_sql}
+    """
+    limit_sql = ""
+    items_params = list(params)
+    if page is not None:
+        offset = (page - 1) * page_size
+        limit_sql = "LIMIT %s OFFSET %s"
+        items_params.extend([page_size, offset])
+
+    sql = f"""
         SELECT d.id, d.usuario_id, d.es_administrador, d.especialidad, d.telefono_contacto,
                d.activo AS docente_activo,
-               u.correo, u.nombres, u.apellidos, u.activo AS usuario_activo, u.ultimo_acceso,
+               u.correo, u.nombres, u.apellidos, u.cedula, u.activo AS usuario_activo, u.ultimo_acceso,
                COUNT(DISTINCT CASE WHEN ad.activo = TRUE THEN ad.aula_id END) AS total_aulas
         FROM docentes d
         INNER JOIN usuarios u ON u.id = d.usuario_id
         LEFT JOIN asignaciones_docente ad ON ad.docente_id = d.id
+        WHERE {where_sql}
         GROUP BY d.id, d.usuario_id, d.es_administrador, d.especialidad, d.telefono_contacto,
-                 d.activo, u.correo, u.nombres, u.apellidos, u.activo, u.ultimo_acceso
+                 d.activo, u.correo, u.nombres, u.apellidos, u.cedula, u.activo, u.ultimo_acceso
         ORDER BY d.es_administrador DESC, u.apellidos ASC, u.nombres ASC
+        {limit_sql}
     """
     async with get_connection() as conn:
-        cur = await conn.execute(sql)
-        return await cur.fetchall()
+        cnt_cur = await conn.execute(count_sql, tuple(params))
+        total = int((await cnt_cur.fetchone() or {}).get("total") or 0)
+        cur = await conn.execute(sql, tuple(items_params))
+        items = await cur.fetchall()
+    return {"total": total, "items": items}
 
 
 async def find_docente_by_id(docente_id: int) -> dict[str, Any] | None:
     sql = """
         SELECT d.id, d.usuario_id, d.es_administrador, d.especialidad, d.telefono_contacto,
                d.activo AS docente_activo,
-               u.correo, u.nombres, u.apellidos, u.activo AS usuario_activo
+               u.correo, u.nombres, u.apellidos, u.cedula, u.activo AS usuario_activo
         FROM docentes d
         INNER JOIN usuarios u ON u.id = d.usuario_id
         WHERE d.id = %s
@@ -57,6 +107,7 @@ async def create_docente(
     especialidad: str | None,
     telefono_contacto: str | None,
     es_administrador: bool = False,
+    cedula: str | None = None,
 ) -> int:
     async with transaction() as conn:
         role_cur = await conn.execute("SELECT id FROM roles WHERE codigo = 'DOCENTE' LIMIT 1")
@@ -66,11 +117,11 @@ async def create_docente(
 
         user_cur = await conn.execute(
             """
-            INSERT INTO usuarios (rol_id, correo, password_hash, nombres, apellidos, activo)
-            VALUES (%s, %s, %s, %s, %s, TRUE)
+            INSERT INTO usuarios (rol_id, correo, password_hash, nombres, apellidos, cedula, activo)
+            VALUES (%s, %s, %s, %s, %s, %s, TRUE)
             RETURNING id
             """,
-            (role_row["id"], correo, password_hash, nombres, apellidos),
+            (role_row["id"], correo, password_hash, nombres, apellidos, cedula or None),
         )
         usuario_id = (await user_cur.fetchone())["id"]
 
@@ -91,6 +142,7 @@ async def update_docente(
     apellidos: str,
     especialidad: str | None,
     telefono_contacto: str | None,
+    cedula: str | None = None,
 ) -> bool:
     async with transaction() as conn:
         cur = await conn.execute(
@@ -101,8 +153,14 @@ async def update_docente(
             return False
 
         await conn.execute(
-            "UPDATE usuarios SET nombres = %s, apellidos = %s WHERE id = %s",
-            (nombres, apellidos, row["usuario_id"]),
+            """
+            UPDATE usuarios
+            SET nombres = %s,
+                apellidos = %s,
+                cedula = COALESCE(%s, cedula)
+            WHERE id = %s
+            """,
+            (nombres, apellidos, cedula or None, row["usuario_id"]),
         )
         await conn.execute(
             "UPDATE docentes SET especialidad = %s, telefono_contacto = %s WHERE id = %s",
@@ -129,9 +187,63 @@ async def set_docente_status(docente_id: int, activo: bool) -> bool:
         return True
 
 
-async def list_aulas_for_admin() -> list[dict[str, Any]]:
-    sql = """
-        SELECT a.id, a.nombre, a.nivel, a.periodo_lectivo, a.capacidad, a.activa,
+async def list_aulas_for_admin(
+    search: str = "",
+    nivel: str = "",
+    curso: str = "",
+    paralelo: str = "",
+    periodo_lectivo: str = "",
+    activa: bool | None = None,
+    page: int | None = None,
+    page_size: int = 12,
+) -> dict[str, Any]:
+    where_clauses = ["1=1"]
+    params: list[Any] = []
+
+    if search.strip():
+        like = _build_like_param(search)
+        params.extend([like, like, like, like, like, like])
+        where_clauses.append(
+            "(a.nombre ILIKE %s "
+            "OR a.nivel ILIKE %s "
+            "OR COALESCE(a.curso, '') ILIKE %s "
+            "OR COALESCE(a.paralelo, '') ILIKE %s "
+            "OR a.periodo_lectivo ILIKE %s "
+            "OR EXISTS ("
+            "  SELECT 1 FROM asignaciones_docente ad2 "
+            "  INNER JOIN docentes d2 ON d2.id = ad2.docente_id AND d2.activo = TRUE "
+            "  INNER JOIN usuarios u2 ON u2.id = d2.usuario_id "
+            "  WHERE ad2.aula_id = a.id AND ad2.activo = TRUE "
+            "    AND CONCAT(u2.nombres, ' ', u2.apellidos) ILIKE %s"
+            "))"
+        )
+    if nivel.strip():
+        params.append(nivel.strip())
+        where_clauses.append("LOWER(TRIM(a.nivel)) = LOWER(%s)")
+    if curso.strip():
+        params.append(curso.strip())
+        where_clauses.append("LOWER(TRIM(COALESCE(a.curso, ''))) = LOWER(%s)")
+    if paralelo.strip():
+        params.append(paralelo.strip())
+        where_clauses.append("UPPER(TRIM(COALESCE(a.paralelo, ''))) = UPPER(%s)")
+    if periodo_lectivo.strip():
+        params.append(periodo_lectivo.strip())
+        where_clauses.append("LOWER(TRIM(a.periodo_lectivo)) = LOWER(%s)")
+    if activa is not None:
+        params.append(activa)
+        where_clauses.append("a.activa = %s")
+
+    where_sql = " AND ".join(where_clauses)
+    count_sql = f"SELECT COUNT(*) AS total FROM aulas a WHERE {where_sql}"
+    limit_sql = ""
+    items_params = list(params)
+    if page is not None:
+        offset = (page - 1) * page_size
+        limit_sql = "LIMIT %s OFFSET %s"
+        items_params.extend([page_size, offset])
+
+    sql = f"""
+        SELECT a.id, a.nombre, a.nivel, a.curso, a.paralelo, a.periodo_lectivo, a.capacidad, a.activa,
                COUNT(DISTINCT CASE WHEN m.estado = 'ACTIVA' AND al.activo = TRUE THEN m.alumno_id END)
                  AS total_alumnos,
                STRING_AGG(
@@ -142,24 +254,39 @@ async def list_aulas_for_admin() -> list[dict[str, Any]]:
                  ORDER BY CASE WHEN ad.activo = TRUE
                    THEN CONCAT(u.nombres, ' ', u.apellidos)
                  END ASC
-               ) AS docentes_asignados
+               ) AS docentes_asignados,
+               (
+                 SELECT CONCAT(ut.nombres, ' ', ut.apellidos)
+                 FROM asignaciones_docente adt
+                 INNER JOIN docentes dt ON dt.id = adt.docente_id AND dt.activo = TRUE
+                 INNER JOIN usuarios ut ON ut.id = dt.usuario_id
+                 WHERE adt.aula_id = a.id AND adt.activo = TRUE
+                 ORDER BY adt.es_titular DESC, adt.id ASC
+                 LIMIT 1
+               ) AS docente_titular
         FROM aulas a
         LEFT JOIN matriculas m ON m.aula_id = a.id
         LEFT JOIN alumnos al ON al.id = m.alumno_id
         LEFT JOIN asignaciones_docente ad ON ad.aula_id = a.id
         LEFT JOIN docentes d ON d.id = ad.docente_id AND d.activo = TRUE
         LEFT JOIN usuarios u ON u.id = d.usuario_id
-        GROUP BY a.id, a.nombre, a.nivel, a.periodo_lectivo, a.capacidad, a.activa
-        ORDER BY a.activa DESC, a.periodo_lectivo DESC, a.nombre ASC
+        WHERE {where_sql}
+        GROUP BY a.id, a.nombre, a.nivel, a.curso, a.paralelo, a.periodo_lectivo, a.capacidad, a.activa
+        ORDER BY a.activa DESC, a.periodo_lectivo DESC, a.nivel ASC,
+                 a.curso ASC NULLS LAST, a.paralelo ASC NULLS LAST, a.nombre ASC
+        {limit_sql}
     """
     async with get_connection() as conn:
-        cur = await conn.execute(sql)
-        return await cur.fetchall()
+        cnt_cur = await conn.execute(count_sql, tuple(params))
+        total = int((await cnt_cur.fetchone() or {}).get("total") or 0)
+        cur = await conn.execute(sql, tuple(items_params))
+        items = await cur.fetchall()
+    return {"total": total, "items": items}
 
 
 async def find_aula_by_id(aula_id: int) -> dict[str, Any] | None:
     sql = """
-        SELECT id, nombre, nivel, periodo_lectivo, capacidad, activa
+        SELECT id, nombre, nivel, curso, paralelo, periodo_lectivo, capacidad, activa
         FROM aulas
         WHERE id = %s
         LIMIT 1
@@ -187,27 +314,50 @@ async def count_active_alumnos_in_aula(aula_id: int, exclude_alumno_id: int | No
         return int(row.get("total") or 0)
 
 
-async def create_aula(nombre: str, nivel: str, periodo_lectivo: str, capacidad: int | None) -> int:
+async def create_aula(
+    nombre: str,
+    nivel: str,
+    periodo_lectivo: str,
+    capacidad: int | None,
+    curso: str | None = None,
+    paralelo: str | None = None,
+) -> int:
     sql = """
-        INSERT INTO aulas (nombre, nivel, periodo_lectivo, capacidad, activa)
-        VALUES (%s, %s, %s, %s, TRUE)
+        INSERT INTO aulas (nombre, nivel, curso, paralelo, periodo_lectivo, capacidad, activa)
+        VALUES (%s, %s, %s, %s, %s, %s, TRUE)
         RETURNING id
     """
     async with get_connection() as conn:
-        cur = await conn.execute(sql, (nombre, nivel, periodo_lectivo, capacidad))
+        cur = await conn.execute(
+            sql, (nombre, nivel, curso or None, paralelo or None, periodo_lectivo, capacidad)
+        )
         return int((await cur.fetchone())["id"])
 
 
 async def update_aula(
-    aula_id: int, nombre: str, nivel: str, periodo_lectivo: str, capacidad: int | None
+    aula_id: int,
+    nombre: str,
+    nivel: str,
+    periodo_lectivo: str,
+    capacidad: int | None,
+    curso: str | None = None,
+    paralelo: str | None = None,
 ) -> bool:
     sql = """
         UPDATE aulas
-        SET nombre = %s, nivel = %s, periodo_lectivo = %s, capacidad = %s
+        SET nombre = %s,
+            nivel = %s,
+            curso = %s,
+            paralelo = %s,
+            periodo_lectivo = %s,
+            capacidad = %s
         WHERE id = %s
     """
     async with get_connection() as conn:
-        cur = await conn.execute(sql, (nombre, nivel, periodo_lectivo, capacidad, aula_id))
+        cur = await conn.execute(
+            sql,
+            (nombre, nivel, curso or None, paralelo or None, periodo_lectivo, capacidad, aula_id),
+        )
         return cur.rowcount > 0
 
 
@@ -219,21 +369,77 @@ async def set_aula_status(aula_id: int, activa: bool) -> bool:
         return cur.rowcount > 0
 
 
-async def list_asignaciones() -> list[dict[str, Any]]:
-    sql = """
-        SELECT ad.id, ad.docente_id, ad.aula_id, ad.es_titular, ad.fecha_asignacion, ad.activo,
-               CONCAT(u.nombres, ' ', u.apellidos) AS docente_nombre,
-               u.correo AS docente_correo,
-               a.nombre AS aula_nombre, a.nivel AS aula_nivel, a.periodo_lectivo
+async def list_asignaciones(
+    search: str = "",
+    aula_id: int | None = None,
+    docente_id: int | None = None,
+    activo: bool | None = None,
+    page: int | None = None,
+    page_size: int = 12,
+) -> dict[str, Any]:
+    where_clauses = ["1=1"]
+    params: list[Any] = []
+
+    if search.strip():
+        like = _build_like_param(search)
+        params.extend([like, like, like, like, like, like])
+        where_clauses.append(
+            "(CONCAT(u.nombres, ' ', u.apellidos) ILIKE %s "
+            "OR COALESCE(u.cedula, '') ILIKE %s "
+            "OR u.correo ILIKE %s "
+            "OR a.nombre ILIKE %s "
+            "OR COALESCE(a.curso, '') ILIKE %s "
+            "OR COALESCE(a.paralelo, '') ILIKE %s)"
+        )
+    if aula_id is not None:
+        params.append(aula_id)
+        where_clauses.append("ad.aula_id = %s")
+    if docente_id is not None:
+        params.append(docente_id)
+        where_clauses.append("ad.docente_id = %s")
+    if activo is not None:
+        params.append(activo)
+        where_clauses.append("ad.activo = %s")
+
+    where_sql = " AND ".join(where_clauses)
+    count_sql = f"""
+        SELECT COUNT(*) AS total
         FROM asignaciones_docente ad
         INNER JOIN docentes d ON d.id = ad.docente_id
         INNER JOIN usuarios u ON u.id = d.usuario_id
         INNER JOIN aulas a ON a.id = ad.aula_id
-        ORDER BY ad.activo DESC, a.nombre ASC, u.apellidos ASC
+        WHERE {where_sql}
+    """
+    limit_sql = ""
+    items_params = list(params)
+    if page is not None:
+        offset = (page - 1) * page_size
+        limit_sql = "LIMIT %s OFFSET %s"
+        items_params.extend([page_size, offset])
+
+    sql = f"""
+        SELECT ad.id, ad.docente_id, ad.aula_id, ad.es_titular, ad.fecha_asignacion, ad.activo,
+               CONCAT(u.nombres, ' ', u.apellidos) AS docente_nombre,
+               u.cedula AS docente_cedula,
+               u.correo AS docente_correo,
+               a.nombre AS aula_nombre, a.nivel AS aula_nivel,
+               a.curso AS aula_curso, a.paralelo AS aula_paralelo,
+               a.periodo_lectivo
+        FROM asignaciones_docente ad
+        INNER JOIN docentes d ON d.id = ad.docente_id
+        INNER JOIN usuarios u ON u.id = d.usuario_id
+        INNER JOIN aulas a ON a.id = ad.aula_id
+        WHERE {where_sql}
+        ORDER BY ad.activo DESC, a.curso ASC NULLS LAST, a.paralelo ASC NULLS LAST,
+                 a.nombre ASC, u.apellidos ASC
+        {limit_sql}
     """
     async with get_connection() as conn:
-        cur = await conn.execute(sql)
-        return await cur.fetchall()
+        cnt_cur = await conn.execute(count_sql, tuple(params))
+        total = int((await cnt_cur.fetchone() or {}).get("total") or 0)
+        cur = await conn.execute(sql, tuple(items_params))
+        items = await cur.fetchall()
+    return {"total": total, "items": items}
 
 
 async def assign_docente_to_aula(docente_id: int, aula_id: int, es_titular: bool = True) -> None:
@@ -258,21 +464,120 @@ async def set_asignacion_status(asignacion_id: int, activo: bool) -> bool:
         return cur.rowcount > 0
 
 
-async def list_alumnos_for_admin() -> list[dict[str, Any]]:
-    sql = """
-        SELECT al.id, al.nombres, al.apellidos, al.fecha_nacimiento,
+async def list_alumnos_for_admin(
+    search: str = "",
+    aula_id: int | None = None,
+    nivel: str = "",
+    curso: str = "",
+    paralelo: str = "",
+    activo: bool | None = None,
+    page: int | None = None,
+    page_size: int = 12,
+) -> dict[str, Any]:
+    where_clauses = ["1=1"]
+    params: list[Any] = []
+
+    if search.strip():
+        like = _build_like_param(search)
+        params.extend([like, like, like, like, like, like, like])
+        where_clauses.append(
+            "(CONCAT(al.nombres, ' ', al.apellidos) ILIKE %s "
+            "OR al.nombres ILIKE %s "
+            "OR al.apellidos ILIKE %s "
+            "OR COALESCE(al.cedula, '') ILIKE %s "
+            "OR COALESCE(au.nombre, '') ILIKE %s "
+            "OR COALESCE(au.curso, '') ILIKE %s "
+            "OR COALESCE(au.paralelo, '') ILIKE %s)"
+        )
+    if aula_id is not None:
+        params.append(aula_id)
+        where_clauses.append("au.id = %s")
+    if nivel.strip():
+        params.append(nivel.strip())
+        where_clauses.append("LOWER(TRIM(COALESCE(au.nivel, ''))) = LOWER(%s)")
+    if curso.strip():
+        params.append(curso.strip())
+        where_clauses.append("LOWER(TRIM(COALESCE(au.curso, ''))) = LOWER(%s)")
+    if paralelo.strip():
+        params.append(paralelo.strip())
+        where_clauses.append("UPPER(TRIM(COALESCE(au.paralelo, ''))) = UPPER(%s)")
+    if activo is not None:
+        params.append(activo)
+        where_clauses.append("al.activo = %s")
+
+    where_sql = " AND ".join(where_clauses)
+    base_from = """
+        FROM alumnos al
+        LEFT JOIN LATERAL (
+          SELECT m2.id, m2.aula_id, m2.fecha_matricula, m2.estado
+          FROM matriculas m2
+          WHERE m2.alumno_id = al.id
+          ORDER BY CASE m2.estado WHEN 'ACTIVA' THEN 1 WHEN 'FINALIZADA' THEN 2 ELSE 3 END,
+                   m2.fecha_matricula DESC, m2.id DESC
+          LIMIT 1
+        ) m ON TRUE
+        LEFT JOIN aulas au ON au.id = m.aula_id
+    """
+    count_sql = f"SELECT COUNT(*) AS total {base_from} WHERE {where_sql}"
+
+    limit_sql = ""
+    items_params = list(params)
+    if page is not None:
+        offset = (page - 1) * page_size
+        limit_sql = "LIMIT %s OFFSET %s"
+        items_params.extend([page_size, offset])
+
+    sql = f"""
+        SELECT al.id, al.nombres, al.apellidos, al.cedula, al.genero, al.ciudad,
+               al.fecha_nacimiento,
                fn_calcular_edad_alumno(al.fecha_nacimiento) AS edad,
                al.avatar_codigo, al.activo,
                m.id AS matricula_id, m.aula_id, m.fecha_matricula, m.estado AS matricula_estado,
-               au.nombre AS aula_nombre, au.nivel AS aula_nivel, au.activa AS aula_activa
-        FROM alumnos al
-        LEFT JOIN matriculas m ON m.alumno_id = al.id AND m.estado = 'ACTIVA'
-        LEFT JOIN aulas au ON au.id = m.aula_id
+               au.nombre AS aula_nombre, au.nivel AS aula_nivel,
+               au.curso AS aula_curso, au.paralelo AS aula_paralelo,
+               au.periodo_lectivo, au.activa AS aula_activa
+        {base_from}
+        WHERE {where_sql}
         ORDER BY al.activo DESC, al.apellidos ASC, al.nombres ASC
+        {limit_sql}
+    """
+    async with get_connection() as conn:
+        cnt_cur = await conn.execute(count_sql, tuple(params))
+        total = int((await cnt_cur.fetchone() or {}).get("total") or 0)
+        cur = await conn.execute(sql, tuple(items_params))
+        items = await cur.fetchall()
+    return {"total": total, "items": items}
+
+
+async def list_aulas_catalog_filters() -> dict[str, list[str]]:
+    sql = """
+        SELECT
+          ARRAY(
+            SELECT DISTINCT TRIM(nivel)
+            FROM aulas WHERE TRIM(COALESCE(nivel, '')) <> '' ORDER BY 1
+          ) AS niveles,
+          ARRAY(
+            SELECT DISTINCT TRIM(curso)
+            FROM aulas WHERE TRIM(COALESCE(curso, '')) <> '' ORDER BY 1
+          ) AS cursos,
+          ARRAY(
+            SELECT DISTINCT UPPER(TRIM(paralelo))
+            FROM aulas WHERE TRIM(COALESCE(paralelo, '')) <> '' ORDER BY 1
+          ) AS paralelos,
+          ARRAY(
+            SELECT DISTINCT TRIM(periodo_lectivo)
+            FROM aulas WHERE TRIM(COALESCE(periodo_lectivo, '')) <> '' ORDER BY 1 DESC
+          ) AS periodos
     """
     async with get_connection() as conn:
         cur = await conn.execute(sql)
-        return await cur.fetchall()
+        row = await cur.fetchone() or {}
+    return {
+        "niveles": list(row.get("niveles") or []),
+        "cursos": list(row.get("cursos") or []),
+        "paralelos": list(row.get("paralelos") or []),
+        "periodos": list(row.get("periodos") or []),
+    }
 
 
 async def create_alumno_with_optional_matricula(
@@ -281,15 +586,27 @@ async def create_alumno_with_optional_matricula(
     fecha_nacimiento: str,
     avatar_codigo: str = "menta",
     aula_id: int | None = None,
+    cedula: str | None = None,
+    genero: str | None = None,
+    ciudad: str | None = None,
 ) -> int:
     async with transaction() as conn:
         cur = await conn.execute(
             """
-            INSERT INTO alumnos (nombres, apellidos, fecha_nacimiento, avatar_codigo, activo)
-            VALUES (%s, %s, %s::DATE, %s, TRUE)
+            INSERT INTO alumnos
+              (nombres, apellidos, cedula, genero, ciudad, fecha_nacimiento, avatar_codigo, activo)
+            VALUES (%s, %s, %s, %s, %s, %s::DATE, %s, TRUE)
             RETURNING id
             """,
-            (nombres, apellidos, fecha_nacimiento, avatar_codigo),
+            (
+                nombres,
+                apellidos,
+                cedula or None,
+                genero or None,
+                ciudad or None,
+                fecha_nacimiento,
+                avatar_codigo,
+            ),
         )
         alumno_id = int((await cur.fetchone())["id"])
 
@@ -302,16 +619,39 @@ async def create_alumno_with_optional_matricula(
 
 
 async def update_alumno(
-    alumno_id: int, nombres: str, apellidos: str, fecha_nacimiento: str, avatar_codigo: str
+    alumno_id: int,
+    nombres: str,
+    apellidos: str,
+    fecha_nacimiento: str,
+    avatar_codigo: str,
+    cedula: str | None = None,
+    genero: str | None = None,
+    ciudad: str | None = None,
 ) -> bool:
     sql = """
         UPDATE alumnos
-        SET nombres = %s, apellidos = %s, fecha_nacimiento = %s::DATE, avatar_codigo = %s
+        SET nombres = %s,
+            apellidos = %s,
+            cedula = COALESCE(%s, cedula),
+            genero = COALESCE(%s, genero),
+            ciudad = COALESCE(%s, ciudad),
+            fecha_nacimiento = %s::DATE,
+            avatar_codigo = %s
         WHERE id = %s
     """
     async with get_connection() as conn:
         cur = await conn.execute(
-            sql, (nombres, apellidos, fecha_nacimiento, avatar_codigo or "menta", alumno_id)
+            sql,
+            (
+                nombres,
+                apellidos,
+                cedula or None,
+                genero or None,
+                ciudad or None,
+                fecha_nacimiento,
+                avatar_codigo or "menta",
+                alumno_id,
+            ),
         )
         return cur.rowcount > 0
 
@@ -343,23 +683,64 @@ async def close_active_matricula(alumno_id: int) -> bool:
         return cur.rowcount > 0
 
 
-async def list_personal_dece() -> list[dict[str, Any]]:
-    sql = """
-        SELECT pd.id, pd.usuario_id, pd.cargo, pd.activo AS dece_activo,
-               u.correo, u.nombres, u.apellidos, u.activo AS usuario_activo, u.ultimo_acceso
+async def list_personal_dece(
+    search: str = "",
+    activo: bool | None = None,
+    page: int | None = None,
+    page_size: int = 12,
+) -> dict[str, Any]:
+    where_clauses = ["1=1"]
+    params: list[Any] = []
+
+    if search.strip():
+        like = _build_like_param(search)
+        params.extend([like, like, like, like, like])
+        where_clauses.append(
+            "(CONCAT(u.nombres, ' ', u.apellidos) ILIKE %s "
+            "OR COALESCE(u.cedula, '') ILIKE %s "
+            "OR u.correo ILIKE %s "
+            "OR pd.cargo ILIKE %s "
+            "OR COALESCE(pd.telefono_contacto, '') ILIKE %s)"
+        )
+    if activo is not None:
+        params.append(activo)
+        where_clauses.append("(pd.activo AND u.activo) = %s")
+
+    where_sql = " AND ".join(where_clauses)
+    count_sql = f"""
+        SELECT COUNT(*) AS total
         FROM personal_dece pd
         INNER JOIN usuarios u ON u.id = pd.usuario_id
+        WHERE {where_sql}
+    """
+    limit_sql = ""
+    items_params = list(params)
+    if page is not None:
+        offset = (page - 1) * page_size
+        limit_sql = "LIMIT %s OFFSET %s"
+        items_params.extend([page_size, offset])
+
+    sql = f"""
+        SELECT pd.id, pd.usuario_id, pd.cargo, pd.telefono_contacto, pd.activo AS dece_activo,
+               u.correo, u.nombres, u.apellidos, u.cedula, u.activo AS usuario_activo, u.ultimo_acceso
+        FROM personal_dece pd
+        INNER JOIN usuarios u ON u.id = pd.usuario_id
+        WHERE {where_sql}
         ORDER BY u.apellidos ASC, u.nombres ASC
+        {limit_sql}
     """
     async with get_connection() as conn:
-        cur = await conn.execute(sql)
-        return await cur.fetchall()
+        cnt_cur = await conn.execute(count_sql, tuple(params))
+        total = int((await cnt_cur.fetchone() or {}).get("total") or 0)
+        cur = await conn.execute(sql, tuple(items_params))
+        items = await cur.fetchall()
+    return {"total": total, "items": items}
 
 
 async def find_personal_dece_by_id(personal_dece_id: int) -> dict[str, Any] | None:
     sql = """
-        SELECT pd.id, pd.usuario_id, pd.cargo, pd.activo AS dece_activo,
-               u.correo, u.nombres, u.apellidos, u.activo AS usuario_activo
+        SELECT pd.id, pd.usuario_id, pd.cargo, pd.telefono_contacto, pd.activo AS dece_activo,
+               u.correo, u.nombres, u.apellidos, u.cedula, u.activo AS usuario_activo
         FROM personal_dece pd
         INNER JOIN usuarios u ON u.id = pd.usuario_id
         WHERE pd.id = %s
@@ -371,7 +752,13 @@ async def find_personal_dece_by_id(personal_dece_id: int) -> dict[str, Any] | No
 
 
 async def create_personal_dece(
-    correo: str, password_hash: str, nombres: str, apellidos: str, cargo: str
+    correo: str,
+    password_hash: str,
+    nombres: str,
+    apellidos: str,
+    cargo: str,
+    cedula: str | None = None,
+    telefono_contacto: str | None = None,
 ) -> int:
     async with transaction() as conn:
         role_cur = await conn.execute("SELECT id FROM roles WHERE codigo = 'DECE' LIMIT 1")
@@ -381,21 +768,21 @@ async def create_personal_dece(
 
         user_cur = await conn.execute(
             """
-            INSERT INTO usuarios (rol_id, correo, password_hash, nombres, apellidos, activo)
-            VALUES (%s, %s, %s, %s, %s, TRUE)
+            INSERT INTO usuarios (rol_id, correo, password_hash, nombres, apellidos, cedula, activo)
+            VALUES (%s, %s, %s, %s, %s, %s, TRUE)
             RETURNING id
             """,
-            (role_row["id"], correo, password_hash, nombres, apellidos),
+            (role_row["id"], correo, password_hash, nombres, apellidos, cedula or None),
         )
         usuario_id = (await user_cur.fetchone())["id"]
 
         dece_cur = await conn.execute(
             """
-            INSERT INTO personal_dece (usuario_id, cargo, activo)
-            VALUES (%s, %s, TRUE)
+            INSERT INTO personal_dece (usuario_id, cargo, telefono_contacto, activo)
+            VALUES (%s, %s, %s, TRUE)
             RETURNING id
             """,
-            (usuario_id, cargo or "Orientación y Bienestar"),
+            (usuario_id, cargo or "Orientación y Bienestar", telefono_contacto or None),
         )
         return int((await dece_cur.fetchone())["id"])
 
@@ -419,4 +806,3 @@ async def set_personal_dece_status(personal_dece_id: int, activo: bool) -> bool:
             (bool(activo), row["usuario_id"]),
         )
         return True
-

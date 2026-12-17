@@ -22,11 +22,12 @@ async def is_alumno_vinculado_a_representante(representante_id: int, alumno_id: 
 
 async def list_hijos_vinculados(representante_id: int) -> list[dict[str, Any]]:
     sql = """
-        SELECT al.id, al.nombres, al.apellidos, al.fecha_nacimiento,
+        SELECT al.id, al.nombres, al.apellidos, al.cedula, al.fecha_nacimiento,
                fn_calcular_edad_alumno(al.fecha_nacimiento) AS edad,
                al.avatar_codigo, al.nivel_explorador, al.puntos_aventura,
                vf.parentesco, vf.fecha_vinculacion,
-               au.id AS aula_id, au.nombre AS aula_nombre, au.nivel AS aula_nivel
+               au.id AS aula_id, au.nombre AS aula_nombre, au.nivel AS aula_nivel,
+               au.curso AS aula_curso, au.paralelo AS aula_paralelo
         FROM vinculaciones_familiares vf
         INNER JOIN alumnos al ON al.id = vf.alumno_id AND al.activo = TRUE
         LEFT JOIN matriculas m ON m.alumno_id = al.id AND m.estado = 'ACTIVA'
@@ -144,10 +145,11 @@ async def get_resumen_alumno_familiar(
 ) -> dict[str, Any]:
     # IMPORTANTE: nunca consulta ni expone observaciones_dece ni flags internos de seguimiento DECE
     alumno_sql = """
-        SELECT al.id, al.nombres, al.apellidos, al.fecha_nacimiento,
+        SELECT al.id, al.nombres, al.apellidos, al.cedula, al.fecha_nacimiento,
                fn_calcular_edad_alumno(al.fecha_nacimiento) AS edad,
                al.avatar_codigo, al.nivel_explorador, al.puntos_aventura,
                au.nombre AS aula_nombre, au.nivel AS aula_nivel,
+               au.curso AS aula_curso, au.paralelo AS aula_paralelo,
                (
                  SELECT CONCAT(u.nombres, ' ', u.apellidos)
                  FROM asignaciones_docente ad
@@ -317,9 +319,13 @@ async def get_reporte_familiar_completo(alumno_id: int) -> dict[str, Any]:
 
 async def get_aventura_infantil(alumno_id: int) -> dict[str, Any]:
     alumno_sql = """
-        SELECT id, nombres, apellidos, avatar_codigo, nivel_explorador, puntos_aventura
-        FROM alumnos
-        WHERE id = %s AND activo = TRUE
+        SELECT al.id, al.nombres, al.apellidos, al.avatar_codigo,
+               al.nivel_explorador, al.puntos_aventura,
+               au.nombre AS aula_nombre, au.curso AS aula_curso, au.paralelo AS aula_paralelo
+        FROM alumnos al
+        LEFT JOIN matriculas m ON m.alumno_id = al.id AND m.estado = 'ACTIVA'
+        LEFT JOIN aulas au ON au.id = m.aula_id AND au.activa = TRUE
+        WHERE al.id = %s AND al.activo = TRUE
         LIMIT 1
     """
     misiones_sql = """

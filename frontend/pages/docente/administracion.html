@@ -45,7 +45,7 @@
           <div>
             <h1 class="page-title">Gestión académica del centro</h1>
             <p class="page-subtitle">
-              Administra aulas, docentes, asignaciones y matrículas de alumnos.
+              Administra aulas por código numérico, cursos, paralelos, docentes, asignaciones, matrículas y equipo DECE.
             </p>
           </div>
         </div>
@@ -53,11 +53,12 @@
         <div id="adminAlert" class="alert hidden"></div>
 
         <!-- Selector de pestañas -->
-        <div class="segmented-tabs segmented-tabs-4">
+        <div class="segmented-tabs segmented-tabs-5">
           <button type="button" class="segmented-tab active" data-tab="aulas">Aulas</button>
           <button type="button" class="segmented-tab" data-tab="docentes">Docentes</button>
           <button type="button" class="segmented-tab" data-tab="asignaciones">Asignaciones</button>
           <button type="button" class="segmented-tab" data-tab="alumnos">Alumnos</button>
+          <button type="button" class="segmented-tab" data-tab="dece">Personal DECE</button>
         </div>
 
         <!-- TAB 1: AULAS -->
@@ -69,20 +70,56 @@
             <form id="aulaForm" novalidate>
               <input type="hidden" id="aulaEditId" />
               <div class="form-group">
-                <label for="aulaNombre" class="form-label">Nombre del aula *</label>
-                <input type="text" id="aulaNombre" class="form-control" maxlength="80" placeholder="Ej. Aula Girasoles" />
+                <label for="aulaNombre" class="form-label">Código numérico del aula *</label>
+                <input
+                  type="text"
+                  id="aulaNombre"
+                  class="form-control"
+                  inputmode="numeric"
+                  maxlength="10"
+                  placeholder="Ej. 305, 201, 402 o 103"
+                />
               </div>
               <div class="form-group">
-                <label for="aulaNivel" class="form-label">Nivel *</label>
-                <input type="text" id="aulaNivel" class="form-control" maxlength="50" placeholder="Ej. Inicial 2" />
+                <label for="aulaNivel" class="form-label">Nivel educativo *</label>
+                <select id="aulaNivel" class="form-control">
+                  <option value="Educación Inicial">Educación Inicial</option>
+                  <option value="Educación General Básica">Educación General Básica</option>
+                </select>
               </div>
               <div class="form-group">
-                <label for="aulaPeriodo" class="form-label">Periodo lectivo *</label>
-                <input type="text" id="aulaPeriodo" class="form-control" maxlength="30" placeholder="Ej. 2026" />
+                <label for="aulaCurso" class="form-label">Curso o grado *</label>
+                <select id="aulaCurso" class="form-control">
+                  <option value="Inicial 1">Inicial 1</option>
+                  <option value="Inicial 2">Inicial 2</option>
+                  <option value="1.º EGB (Preparatoria)">1.º EGB (Preparatoria)</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="aulaParalelo" class="form-label">Paralelo *</label>
+                <input
+                  type="text"
+                  id="aulaParalelo"
+                  class="form-control"
+                  maxlength="10"
+                  placeholder="Ej. A, B, C"
+                  style="text-transform: uppercase;"
+                />
+              </div>
+              <div class="form-group">
+                <label for="aulaPeriodo" class="form-label">Año / periodo lectivo *</label>
+                <input
+                  type="text"
+                  id="aulaPeriodo"
+                  class="form-control"
+                  maxlength="30"
+                  placeholder="Ej. 2026-2027"
+                  value="2026-2027"
+                />
               </div>
               <div class="form-group">
                 <label for="aulaCapacidad" class="form-label">Capacidad (opcional)</label>
-                <input type="number" id="aulaCapacidad" class="form-control" min="1" max="500" />
+                <input type="number" id="aulaCapacidad" class="form-control" min="1" max="500" placeholder="Ej. 28" />
               </div>
               <div style="display: flex; gap: 8px; flex-wrap: wrap;">
                 <button type="submit" id="btnGuardarAula" class="btn btn-primary" style="flex: 1;">Guardar aula</button>
@@ -91,8 +128,34 @@
             </form>
           </div>
           <div class="card">
-            <h2 style="font-size: 1.05rem; font-weight: 800; margin-bottom: 14px;">Aulas registradas</h2>
+            <h2 style="font-size: 1.05rem; font-weight: 800; margin-bottom: 12px;">Aulas registradas</h2>
+            <div class="admin-filter-bar">
+              <div class="form-group" style="flex: 1 1 210px;">
+                <input type="search" id="aulasSearchInput" class="form-control" maxlength="100" placeholder="Buscar por código, curso, paralelo o docente..." />
+              </div>
+              <div class="form-group" style="flex: 0 1 170px;">
+                <select id="aulasCursoFilter" class="form-control" aria-label="Filtrar por curso">
+                  <option value="">Todos los cursos</option>
+                </select>
+              </div>
+              <div class="form-group" style="flex: 0 1 120px;">
+                <select id="aulasParaleloFilter" class="form-control" aria-label="Filtrar por paralelo">
+                  <option value="">Paralelo</option>
+                </select>
+              </div>
+              <div class="form-group" style="flex: 0 1 125px;">
+                <select id="aulasEstadoFilter" class="form-control" aria-label="Filtrar por estado">
+                  <option value="">Todas</option>
+                  <option value="true">Activas</option>
+                  <option value="false">Inactivas</option>
+                </select>
+              </div>
+            </div>
             <div id="aulasListContainer"></div>
+            <div id="aulasPaginationBar" class="pagination-bar hidden">
+              <span id="aulasPaginationInfo"></span>
+              <div id="aulasPaginationPages" class="pagination-pages"></div>
+            </div>
           </div>
         </section>
 
@@ -111,6 +174,14 @@
               <div class="form-group">
                 <label for="docenteApellidos" class="form-label">Apellidos *</label>
                 <input type="text" id="docenteApellidos" class="form-control" maxlength="100" />
+              </div>
+              <div class="form-group">
+                <label for="docenteCedula" class="form-label">Cédula</label>
+                <input type="text" id="docenteCedula" class="form-control" inputmode="numeric" maxlength="10" placeholder="Ej. 1204567890" />
+              </div>
+              <div class="form-group">
+                <label for="docenteTelefono" class="form-label">Teléfono de contacto</label>
+                <input type="text" id="docenteTelefono" class="form-control" maxlength="20" placeholder="Ej. 0991234567" />
               </div>
               <div class="form-group" id="docenteCorreoGroup">
                 <label for="docenteCorreo" class="form-label">Correo electrónico *</label>
@@ -137,8 +208,31 @@
             </form>
           </div>
           <div class="card">
-            <h2 style="font-size: 1.05rem; font-weight: 800; margin-bottom: 14px;">Docentes registrados</h2>
+            <h2 style="font-size: 1.05rem; font-weight: 800; margin-bottom: 12px;">Docentes registrados</h2>
+            <div class="admin-filter-bar">
+              <div class="form-group" style="flex: 1 1 210px;">
+                <input type="search" id="docentesSearchInput" class="form-control" maxlength="100" placeholder="Buscar por nombre, apellido, cédula o correo..." />
+              </div>
+              <div class="form-group" style="flex: 0 1 150px;">
+                <select id="docentesRolFilter" class="form-control" aria-label="Filtrar por rol">
+                  <option value="">Todos los roles</option>
+                  <option value="admin">Administradores</option>
+                  <option value="docente">Docentes</option>
+                </select>
+              </div>
+              <div class="form-group" style="flex: 0 1 130px;">
+                <select id="docentesEstadoFilter" class="form-control" aria-label="Filtrar por estado">
+                  <option value="">Todos</option>
+                  <option value="true">Activos</option>
+                  <option value="false">Inactivos</option>
+                </select>
+              </div>
+            </div>
             <div id="docentesListContainer"></div>
+            <div id="docentesPaginationBar" class="pagination-bar hidden">
+              <span id="docentesPaginationInfo"></span>
+              <div id="docentesPaginationPages" class="pagination-pages"></div>
+            </div>
           </div>
         </section>
 
@@ -148,12 +242,26 @@
             <h2 style="font-size: 1.05rem; font-weight: 800; margin-bottom: 14px;">Asignar docente a aula</h2>
             <form id="asignacionForm" novalidate>
               <div class="form-group">
-                <label for="asigDocenteSelect" class="form-label">Docente *</label>
-                <select id="asigDocenteSelect" class="form-control"></select>
+                <label class="form-label">Docente *</label>
+                <input type="hidden" id="asigDocenteId" />
+                <div id="asigDocenteBox" class="selector-trigger-box">
+                  <div class="selector-trigger-summary">
+                    <div id="asigDocenteLabel" class="selector-trigger-title">Selecciona un docente</div>
+                    <div id="asigDocenteSub" class="selector-trigger-sub">Busca por nombre, cédula o correo</div>
+                  </div>
+                  <button type="button" id="btnPickAsigDocente" class="btn btn-lavender btn-sm">Buscar</button>
+                </div>
               </div>
               <div class="form-group">
-                <label for="asigAulaSelect" class="form-label">Aula *</label>
-                <select id="asigAulaSelect" class="form-control"></select>
+                <label class="form-label">Aula *</label>
+                <input type="hidden" id="asigAulaId" />
+                <div id="asigAulaBox" class="selector-trigger-box">
+                  <div class="selector-trigger-summary">
+                    <div id="asigAulaLabel" class="selector-trigger-title">Selecciona un aula</div>
+                    <div id="asigAulaSub" class="selector-trigger-sub">Busca por código, curso o paralelo</div>
+                  </div>
+                  <button type="button" id="btnPickAsigAula" class="btn btn-lavender btn-sm">Buscar</button>
+                </div>
               </div>
               <div class="form-group">
                 <label style="display: inline-flex; align-items: center; gap: 8px; cursor: pointer;">
@@ -165,8 +273,24 @@
             </form>
           </div>
           <div class="card">
-            <h2 style="font-size: 1.05rem; font-weight: 800; margin-bottom: 14px;">Asignaciones actuales</h2>
+            <h2 style="font-size: 1.05rem; font-weight: 800; margin-bottom: 12px;">Asignaciones actuales</h2>
+            <div class="admin-filter-bar">
+              <div class="form-group" style="flex: 1 1 220px;">
+                <input type="search" id="asigSearchInput" class="form-control" maxlength="100" placeholder="Buscar por docente, cédula, aula, curso o paralelo..." />
+              </div>
+              <div class="form-group" style="flex: 0 1 135px;">
+                <select id="asigEstadoFilter" class="form-control" aria-label="Filtrar por estado">
+                  <option value="">Todas</option>
+                  <option value="true">Activas</option>
+                  <option value="false">Inactivas</option>
+                </select>
+              </div>
+            </div>
             <div id="asignacionesListContainer"></div>
+            <div id="asigPaginationBar" class="pagination-bar hidden">
+              <span id="asigPaginationInfo"></span>
+              <div id="asigPaginationPages" class="pagination-pages"></div>
+            </div>
           </div>
         </section>
 
@@ -187,6 +311,34 @@
                 <input type="text" id="alumnoApellidos" class="form-control" maxlength="100" />
               </div>
               <div class="form-group">
+                <label for="alumnoCedula" class="form-label">Cédula</label>
+                <input type="text" id="alumnoCedula" class="form-control" inputmode="numeric" maxlength="10" placeholder="Ej. 1205123456" />
+              </div>
+              <div class="form-group">
+                <label for="alumnoGenero" class="form-label">Género</label>
+                <select id="alumnoGenero" class="form-control">
+                  <option value="">-- Seleccionar --</option>
+                  <option value="Femenino">Femenino</option>
+                  <option value="Masculino">Masculino</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="alumnoCiudad" class="form-label">Ciudad</label>
+                <input type="text" id="alumnoCiudad" class="form-control" maxlength="80" list="ciudadesEcList" placeholder="Ej. Quevedo, Quito, Guayaquil" />
+                <datalist id="ciudadesEcList">
+                  <option value="Quevedo"></option>
+                  <option value="Quito"></option>
+                  <option value="Guayaquil"></option>
+                  <option value="Cuenca"></option>
+                  <option value="Manta"></option>
+                  <option value="Ambato"></option>
+                  <option value="Riobamba"></option>
+                  <option value="Loja"></option>
+                  <option value="Santo Domingo"></option>
+                  <option value="Machala"></option>
+                </datalist>
+              </div>
+              <div class="form-group">
                 <label for="alumnoNacimiento" class="form-label">Fecha de nacimiento *</label>
                 <input type="date" id="alumnoNacimiento" class="form-control" />
               </div>
@@ -203,8 +355,15 @@
                 </select>
               </div>
               <div class="form-group">
-                <label for="alumnoAulaSelect" class="form-label">Matricular en aula</label>
-                <select id="alumnoAulaSelect" class="form-control"></select>
+                <label class="form-label">Matricular en aula</label>
+                <input type="hidden" id="alumnoAulaId" />
+                <div id="alumnoAulaBox" class="selector-trigger-box">
+                  <div class="selector-trigger-summary">
+                    <div id="alumnoAulaLabel" class="selector-trigger-title">Sin asignar aula todavía</div>
+                    <div id="alumnoAulaSub" class="selector-trigger-sub">Opcional · Selecciona por código, curso y paralelo</div>
+                  </div>
+                  <button type="button" id="btnPickAlumnoAula" class="btn btn-lavender btn-sm">Elegir aula</button>
+                </div>
               </div>
               <div style="display: flex; gap: 8px; flex-wrap: wrap;">
                 <button type="submit" id="btnGuardarAlumno" class="btn btn-primary" style="flex: 1;">Guardar alumno</button>
@@ -213,8 +372,92 @@
             </form>
           </div>
           <div class="card">
-            <h2 style="font-size: 1.05rem; font-weight: 800; margin-bottom: 14px;">Alumnos y matrículas</h2>
+            <h2 style="font-size: 1.05rem; font-weight: 800; margin-bottom: 12px;">Alumnos y matrículas</h2>
+            <div class="admin-filter-bar">
+              <div class="form-group" style="flex: 1 1 220px;">
+                <input type="search" id="alumnosSearchInput" class="form-control" maxlength="100" placeholder="Buscar por nombres, apellidos, cédula, aula, curso o paralelo..." />
+              </div>
+              <div class="form-group" style="flex: 0 1 170px;">
+                <select id="alumnosCursoFilter" class="form-control" aria-label="Filtrar por curso">
+                  <option value="">Todos los cursos</option>
+                </select>
+              </div>
+              <div class="form-group" style="flex: 0 1 115px;">
+                <select id="alumnosParaleloFilter" class="form-control" aria-label="Filtrar por paralelo">
+                  <option value="">Paralelo</option>
+                </select>
+              </div>
+              <div class="form-group" style="flex: 0 1 125px;">
+                <select id="alumnosEstadoFilter" class="form-control" aria-label="Filtrar por estado">
+                  <option value="">Todos</option>
+                  <option value="true">Activos</option>
+                  <option value="false">Inactivos</option>
+                </select>
+              </div>
+            </div>
             <div id="alumnosListContainer"></div>
+            <div id="alumnosPaginationBar" class="pagination-bar hidden">
+              <span id="alumnosPaginationInfo"></span>
+              <div id="alumnosPaginationPages" class="pagination-pages"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 5: PERSONAL DECE -->
+        <section id="tab-dece" class="two-col-grid-aside-left hidden">
+          <div class="card">
+            <h2 style="font-size: 1.05rem; font-weight: 800; margin-bottom: 14px;">Registrar personal DECE</h2>
+            <form id="deceForm" novalidate>
+              <div class="form-group">
+                <label for="deceNombres" class="form-label">Nombres *</label>
+                <input type="text" id="deceNombres" class="form-control" maxlength="100" />
+              </div>
+              <div class="form-group">
+                <label for="deceApellidos" class="form-label">Apellidos *</label>
+                <input type="text" id="deceApellidos" class="form-control" maxlength="100" />
+              </div>
+              <div class="form-group">
+                <label for="deceCedula" class="form-label">Cédula</label>
+                <input type="text" id="deceCedula" class="form-control" inputmode="numeric" maxlength="10" placeholder="Ej. 1705123456" />
+              </div>
+              <div class="form-group">
+                <label for="deceTelefono" class="form-label">Teléfono de contacto</label>
+                <input type="text" id="deceTelefono" class="form-control" maxlength="20" placeholder="Ej. 0991234567" />
+              </div>
+              <div class="form-group">
+                <label for="deceCorreo" class="form-label">Correo electrónico *</label>
+                <input type="email" id="deceCorreo" class="form-control" maxlength="150" />
+              </div>
+              <div class="form-group">
+                <label for="decePassword" class="form-label">Contraseña inicial *</label>
+                <input type="password" id="decePassword" class="form-control" minlength="8" maxlength="72" />
+              </div>
+              <div class="form-group">
+                <label for="deceCargo" class="form-label">Cargo</label>
+                <input type="text" id="deceCargo" class="form-control" maxlength="100" value="Orientación y Bienestar" />
+              </div>
+              <button type="submit" id="btnGuardarDece" class="btn btn-primary btn-block">Registrar personal DECE</button>
+            </form>
+          </div>
+          <div class="card">
+            <h2 style="font-size: 1.05rem; font-weight: 800; margin-bottom: 12px;">Equipo DECE registrado</h2>
+            <div class="admin-filter-bar">
+              <div class="form-group" style="flex: 1 1 220px;">
+                <input type="search" id="deceSearchInput" class="form-control" maxlength="100" placeholder="Buscar por nombres, cédula, correo o cargo..." />
+              </div>
+              <div class="form-group" style="flex: 0 1 135px;">
+                <select id="deceEstadoFilter" class="form-control" aria-label="Filtrar por estado">
+                  <option value="">Todos</option>
+                  <option value="true">Activos</option>
+                  <option value="false">Inactivos</option>
+                </select>
+              </div>
+            </div>
+            <div id="deceListContainer"></div>
+            <div id="decePaginationBar" class="pagination-bar hidden">
+              <span id="decePaginationInfo"></span>
+              <div id="decePaginationPages" class="pagination-pages"></div>
+            </div>
           </div>
         </section>
       </main>

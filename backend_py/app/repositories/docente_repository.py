@@ -66,7 +66,7 @@ def reset_conducta_capabilities_cache() -> None:
 
 async def find_aulas_assigned_to_docente(docente_id: int) -> list[dict[str, Any]]:
     sql = """
-        SELECT a.id, a.nombre, a.nivel, a.periodo_lectivo, a.capacidad, a.activa,
+        SELECT a.id, a.nombre, a.nivel, a.curso, a.paralelo, a.periodo_lectivo, a.capacidad, a.activa,
                ad.es_titular, ad.fecha_asignacion,
                COUNT(DISTINCT CASE WHEN m.estado = 'ACTIVA' AND al.activo = TRUE THEN m.alumno_id END)
                  AS total_alumnos
@@ -75,9 +75,9 @@ async def find_aulas_assigned_to_docente(docente_id: int) -> list[dict[str, Any]
         LEFT JOIN matriculas m ON m.aula_id = a.id
         LEFT JOIN alumnos al ON al.id = m.alumno_id
         WHERE ad.docente_id = %s AND ad.activo = TRUE AND a.activa = TRUE
-        GROUP BY a.id, a.nombre, a.nivel, a.periodo_lectivo, a.capacidad, a.activa,
+        GROUP BY a.id, a.nombre, a.nivel, a.curso, a.paralelo, a.periodo_lectivo, a.capacidad, a.activa,
                  ad.es_titular, ad.fecha_asignacion
-        ORDER BY a.nombre ASC
+        ORDER BY a.nivel ASC, a.curso ASC NULLS LAST, a.paralelo ASC NULLS LAST, a.nombre ASC
     """
     async with get_connection() as conn:
         cur = await conn.execute(sql, (docente_id,))
@@ -86,15 +86,16 @@ async def find_aulas_assigned_to_docente(docente_id: int) -> list[dict[str, Any]
 
 async def find_all_active_aulas() -> list[dict[str, Any]]:
     sql = """
-        SELECT a.id, a.nombre, a.nivel, a.periodo_lectivo, a.capacidad, a.activa,
+        SELECT a.id, a.nombre, a.nivel, a.curso, a.paralelo, a.periodo_lectivo, a.capacidad, a.activa,
                COUNT(DISTINCT CASE WHEN m.estado = 'ACTIVA' AND al.activo = TRUE THEN m.alumno_id END)
                  AS total_alumnos
         FROM aulas a
         LEFT JOIN matriculas m ON m.aula_id = a.id
         LEFT JOIN alumnos al ON al.id = m.alumno_id
         WHERE a.activa = TRUE
-        GROUP BY a.id, a.nombre, a.nivel, a.periodo_lectivo, a.capacidad, a.activa
-        ORDER BY a.periodo_lectivo DESC, a.nombre ASC
+        GROUP BY a.id, a.nombre, a.nivel, a.curso, a.paralelo, a.periodo_lectivo, a.capacidad, a.activa
+        ORDER BY a.periodo_lectivo DESC, a.nivel ASC, a.curso ASC NULLS LAST,
+                 a.paralelo ASC NULLS LAST, a.nombre ASC
     """
     async with get_connection() as conn:
         cur = await conn.execute(sql)
@@ -102,24 +103,32 @@ async def find_all_active_aulas() -> list[dict[str, Any]]:
 
 
 async def get_aula_kpis(aula_id: int) -> dict[str, int]:
+    return await get_multi_aulas_kpis([aula_id])
+
+
+async def get_multi_aulas_kpis(aula_ids: list[int]) -> dict[str, int]:
+    if not aula_ids:
+        return {"alumnosEnAula": 0, "registrosHoy": 0, "enSeguimiento": 0}
     sql = """
         SELECT
           (SELECT COUNT(DISTINCT m.alumno_id)
            FROM matriculas m
            INNER JOIN alumnos al ON al.id = m.alumno_id
-           WHERE m.aula_id = %s AND m.estado = 'ACTIVA' AND al.activo = TRUE) AS alumnos_en_aula,
+           WHERE m.aula_id = ANY(%s) AND m.estado = 'ACTIVA' AND al.activo = TRUE)
+             AS alumnos_en_aula,
           (SELECT COUNT(*)
            FROM registros_conducta rc
-           WHERE rc.aula_id = %s AND rc.fecha_registro::DATE = CURRENT_DATE) AS registros_hoy,
+           WHERE rc.aula_id = ANY(%s) AND rc.fecha_registro::DATE = CURRENT_DATE)
+             AS registros_hoy,
           (SELECT COUNT(DISTINCT sd.alumno_id)
            FROM seguimientos_dece sd
            INNER JOIN matriculas m ON m.alumno_id = sd.alumno_id AND m.estado = 'ACTIVA'
            INNER JOIN alumnos al ON al.id = m.alumno_id AND al.activo = TRUE
-           WHERE m.aula_id = %s AND sd.estado IN ('PENDIENTE_REVISION', 'EN_ACOMPANAMIENTO'))
+           WHERE m.aula_id = ANY(%s) AND sd.estado IN ('PENDIENTE_REVISION', 'EN_ACOMPANAMIENTO'))
              AS en_seguimiento
     """
     async with get_connection() as conn:
-        cur = await conn.execute(sql, (aula_id, aula_id, aula_id))
+        cur = await conn.execute(sql, (aula_ids, aula_ids, aula_ids))
         row = await cur.fetchone() or {}
     return {
         "alumnosEnAula": int(row.get("alumnos_en_aula") or 0),
@@ -129,18 +138,47 @@ async def get_aula_kpis(aula_id: int) -> dict[str, int]:
 
 
 async def find_alumnos_by_aula(
-    aula_id: int,
+    aula_id: int | None = None,
     search: str = "",
     filtro: str = "todos",
     page: int = 1,
     page_size: int = 6,
+    aula_ids: list[int] | None = None,
+    curso: str = "",
+    paralelo: str = "",
 ) -> dict[str, Any]:
-    params: list[Any] = [aula_id]
-    where_clauses = ["m.aula_id = %s", "m.estado = 'ACTIVA'", "al.activo = TRUE"]
+    params: list[Any] = []
+    where_clauses = ["m.estado = 'ACTIVA'", "al.activo = TRUE"]
 
-    if search:
-        params.append(f"%{search}%")
-        where_clauses.append("CONCAT(al.nombres, ' ', al.apellidos) ILIKE %s")
+    if aula_id is not None:
+        params.append(aula_id)
+        where_clauses.append("m.aula_id = %s")
+    elif aula_ids is not None:
+        if not aula_ids:
+            return {"total": 0, "items": []}
+        params.append(aula_ids)
+        where_clauses.append("m.aula_id = ANY(%s)")
+
+    if search.strip():
+        like = f"%{search.strip()}%"
+        params.extend([like, like, like, like, like, like, like])
+        where_clauses.append(
+            "(CONCAT(al.nombres, ' ', al.apellidos) ILIKE %s "
+            "OR al.nombres ILIKE %s "
+            "OR al.apellidos ILIKE %s "
+            "OR COALESCE(al.cedula, '') ILIKE %s "
+            "OR COALESCE(au.nombre, '') ILIKE %s "
+            "OR COALESCE(au.curso, '') ILIKE %s "
+            "OR COALESCE(au.paralelo, '') ILIKE %s)"
+        )
+
+    if curso.strip():
+        params.append(curso.strip())
+        where_clauses.append("LOWER(TRIM(COALESCE(au.curso, ''))) = LOWER(%s)")
+
+    if paralelo.strip():
+        params.append(paralelo.strip())
+        where_clauses.append("UPPER(TRIM(COALESCE(au.paralelo, ''))) = UPPER(%s)")
 
     if filtro == "seguimiento":
         where_clauses.append(
@@ -160,16 +198,20 @@ async def find_alumnos_by_aula(
         SELECT COUNT(DISTINCT al.id) AS total
         FROM alumnos al
         INNER JOIN matriculas m ON m.alumno_id = al.id
+        INNER JOIN aulas au ON au.id = m.aula_id
         WHERE {where_sql}
     """
     async with get_connection() as conn:
         caps = await _detect_conducta_capabilities(conn)
         if caps["has_estados_table"]:
             items_sql = f"""
-                SELECT al.id, al.nombres, al.apellidos, al.fecha_nacimiento,
+                SELECT al.id, al.nombres, al.apellidos, al.cedula, al.genero, al.ciudad,
+                       al.fecha_nacimiento,
                        fn_calcular_edad_alumno(al.fecha_nacimiento) AS edad,
                        al.avatar_codigo,
                        m.aula_id,
+                       au.nombre AS aula_nombre, au.nivel AS aula_nivel,
+                       au.curso AS aula_curso, au.paralelo AS aula_paralelo,
                        COUNT(rc.id) AS total_registros,
                        EXISTS (
                          SELECT 1 FROM seguimientos_dece sd
@@ -196,23 +238,29 @@ async def find_alumnos_by_aula(
                        END AS revision_hoy_estado
                 FROM alumnos al
                 INNER JOIN matriculas m ON m.alumno_id = al.id
+                INNER JOIN aulas au ON au.id = m.aula_id
                 LEFT JOIN registros_conducta rc
                   ON rc.alumno_id = al.id AND rc.aula_id = m.aula_id
                 LEFT JOIN estados_conducta_aula eca
                   ON eca.alumno_id = al.id AND eca.aula_id = m.aula_id
                 WHERE {where_sql}
-                GROUP BY al.id, al.nombres, al.apellidos, al.fecha_nacimiento, al.avatar_codigo,
-                         m.aula_id, eca.estado_actual, eca.observacion_estado, eca.updated_at,
+                GROUP BY al.id, al.nombres, al.apellidos, al.cedula, al.genero, al.ciudad,
+                         al.fecha_nacimiento, al.avatar_codigo,
+                         m.aula_id, au.nombre, au.nivel, au.curso, au.paralelo,
+                         eca.estado_actual, eca.observacion_estado, eca.updated_at,
                          eca.ultima_revision_jornada, eca.ultimo_tipo_revision
                 ORDER BY al.apellidos ASC, al.nombres ASC
                 LIMIT %s OFFSET %s
             """
         else:
             items_sql = f"""
-                SELECT al.id, al.nombres, al.apellidos, al.fecha_nacimiento,
+                SELECT al.id, al.nombres, al.apellidos, al.cedula, al.genero, al.ciudad,
+                       al.fecha_nacimiento,
                        fn_calcular_edad_alumno(al.fecha_nacimiento) AS edad,
                        al.avatar_codigo,
                        m.aula_id,
+                       au.nombre AS aula_nombre, au.nivel AS aula_nivel,
+                       au.curso AS aula_curso, au.paralelo AS aula_paralelo,
                        COUNT(rc.id) AS total_registros,
                        EXISTS (
                          SELECT 1 FROM seguimientos_dece sd
@@ -235,11 +283,13 @@ async def find_alumnos_by_aula(
                        END AS revision_hoy_estado
                 FROM alumnos al
                 INNER JOIN matriculas m ON m.alumno_id = al.id
+                INNER JOIN aulas au ON au.id = m.aula_id
                 LEFT JOIN registros_conducta rc
                   ON rc.alumno_id = al.id AND rc.aula_id = m.aula_id
                 WHERE {where_sql}
-                GROUP BY al.id, al.nombres, al.apellidos, al.fecha_nacimiento, al.avatar_codigo,
-                         m.aula_id
+                GROUP BY al.id, al.nombres, al.apellidos, al.cedula, al.genero, al.ciudad,
+                         al.fecha_nacimiento, al.avatar_codigo,
+                         m.aula_id, au.nombre, au.nivel, au.curso, au.paralelo
                 ORDER BY al.apellidos ASC, al.nombres ASC
                 LIMIT %s OFFSET %s
             """
@@ -256,11 +306,13 @@ async def find_alumno_by_id_with_aula(alumno_id: int) -> dict[str, Any] | None:
         caps = await _detect_conducta_capabilities(conn)
         if caps["has_estados_table"]:
             sql = """
-                SELECT al.id, al.nombres, al.apellidos, al.fecha_nacimiento,
+                SELECT al.id, al.nombres, al.apellidos, al.cedula, al.genero, al.ciudad,
+                       al.fecha_nacimiento,
                        fn_calcular_edad_alumno(al.fecha_nacimiento) AS edad,
                        al.avatar_codigo, al.nivel_explorador, al.puntos_aventura, al.activo,
                        m.id AS matricula_id, m.aula_id, m.fecha_matricula,
-                       au.nombre AS aula_nombre, au.nivel AS aula_nivel, au.periodo_lectivo,
+                       au.nombre AS aula_nombre, au.nivel AS aula_nivel,
+                       au.curso AS aula_curso, au.paralelo AS aula_paralelo, au.periodo_lectivo,
                        eca.estado_actual::text AS estado_conducta_actual,
                        eca.observacion_estado AS estado_conducta_observacion,
                        eca.updated_at AS estado_conducta_actualizado_en,
@@ -279,11 +331,13 @@ async def find_alumno_by_id_with_aula(alumno_id: int) -> dict[str, Any] | None:
             """
         else:
             sql = """
-                SELECT al.id, al.nombres, al.apellidos, al.fecha_nacimiento,
+                SELECT al.id, al.nombres, al.apellidos, al.cedula, al.genero, al.ciudad,
+                       al.fecha_nacimiento,
                        fn_calcular_edad_alumno(al.fecha_nacimiento) AS edad,
                        al.avatar_codigo, al.nivel_explorador, al.puntos_aventura, al.activo,
                        m.id AS matricula_id, m.aula_id, m.fecha_matricula,
-                       au.nombre AS aula_nombre, au.nivel AS aula_nivel, au.periodo_lectivo,
+                       au.nombre AS aula_nombre, au.nivel AS aula_nivel,
+                       au.curso AS aula_curso, au.paralelo AS aula_paralelo, au.periodo_lectivo,
                        NULL::text AS estado_conducta_actual,
                        NULL::text AS estado_conducta_observacion,
                        NULL::timestamptz AS estado_conducta_actualizado_en,
@@ -753,6 +807,7 @@ async def get_seguimiento_acompanamiento_aula(aula_id: int) -> dict[str, Any]:
                   al.id AS alumno_id,
                   al.nombres,
                   al.apellidos,
+                  al.cedula,
                   al.avatar_codigo,
                   fn_calcular_edad_alumno(al.fecha_nacimiento) AS edad,
                   sd.id AS seguimiento_dece_id,
@@ -849,6 +904,7 @@ async def get_seguimiento_acompanamiento_aula(aula_id: int) -> dict[str, Any]:
                   al.id AS alumno_id,
                   al.nombres,
                   al.apellidos,
+                  al.cedula,
                   al.avatar_codigo,
                   fn_calcular_edad_alumno(al.fecha_nacimiento) AS edad,
                   sd.id AS seguimiento_dece_id,
@@ -988,6 +1044,7 @@ async def get_historial_alumno(
         )
         items_sql = f"""
             SELECT rc.id, rc.aula_id, au.nombre AS aula_nombre, au.nivel AS aula_nivel,
+                   au.curso AS aula_curso, au.paralelo AS aula_paralelo,
                    rc.puntaje, rc.observacion, rc.requiere_seguimiento_dece, rc.fecha_registro,
                    {sesion_expr} AS sesion_evaluacion_id,
                    cc.id AS categoria_id, cc.nombre AS categoria_nombre,
@@ -1078,8 +1135,14 @@ async def find_code_by_code(codigo: str) -> dict[str, Any] | None:
 
 
 async def list_codes_for_docente(
-    docente_id: int, es_administrador: bool = False, alumno_id: int | None = None
-) -> list[dict[str, Any]]:
+    docente_id: int,
+    es_administrador: bool = False,
+    alumno_id: int | None = None,
+    search: str = "",
+    estado: str = "",
+    page: int | None = None,
+    page_size: int = 12,
+) -> dict[str, Any]:
     where_clauses = ["1=1"]
     params: list[Any] = []
 
@@ -1098,25 +1161,63 @@ async def list_codes_for_docente(
         params.append(alumno_id)
         where_clauses.append("ci.alumno_id = %s")
 
-    sql = f"""
-        SELECT ci.id, ci.codigo, ci.alumno_id, ci.estado, ci.fecha_expiracion,
-               ci.fecha_uso, ci.created_at,
-               CONCAT(al.nombres, ' ', al.apellidos) AS alumno_nombre,
-               au.nombre AS aula_nombre,
-               CONCAT(u.nombres, ' ', u.apellidos) AS generado_por
+    if search.strip():
+        like = f"%{search.strip()}%"
+        params.extend([like, like, like, like, like, like, like, like])
+        where_clauses.append(
+            "(ci.codigo ILIKE %s "
+            "OR CONCAT(al.nombres, ' ', al.apellidos) ILIKE %s "
+            "OR al.nombres ILIKE %s "
+            "OR al.apellidos ILIKE %s "
+            "OR COALESCE(al.cedula, '') ILIKE %s "
+            "OR COALESCE(au.nombre, '') ILIKE %s "
+            "OR COALESCE(au.curso, '') ILIKE %s "
+            "OR COALESCE(au.paralelo, '') ILIKE %s)"
+        )
+
+    if estado.strip():
+        params.append(estado.strip().upper())
+        where_clauses.append("ci.estado::text = %s")
+
+    where_sql = " AND ".join(where_clauses)
+    base_from = """
         FROM codigos_invitacion ci
         INNER JOIN alumnos al ON al.id = ci.alumno_id
         LEFT JOIN matriculas m ON m.alumno_id = al.id AND m.estado = 'ACTIVA'
         LEFT JOIN aulas au ON au.id = m.aula_id
         INNER JOIN docentes d ON d.id = ci.generado_por_docente_id
         INNER JOIN usuarios u ON u.id = d.usuario_id
-        WHERE {' AND '.join(where_clauses)}
+    """
+    count_sql = f"SELECT COUNT(*) AS total {base_from} WHERE {where_sql}"
+
+    limit_sql = ""
+    items_params = list(params)
+    if page is not None:
+        offset = (page - 1) * page_size
+        limit_sql = "LIMIT %s OFFSET %s"
+        items_params.extend([page_size, offset])
+
+    sql = f"""
+        SELECT ci.id, ci.codigo, ci.alumno_id, ci.estado, ci.fecha_expiracion,
+               ci.fecha_uso, ci.created_at,
+               CONCAT(al.nombres, ' ', al.apellidos) AS alumno_nombre,
+               al.cedula AS alumno_cedula,
+               au.nombre AS aula_nombre,
+               au.curso AS aula_curso,
+               au.paralelo AS aula_paralelo,
+               CONCAT(u.nombres, ' ', u.apellidos) AS generado_por
+        {base_from}
+        WHERE {where_sql}
         ORDER BY ci.created_at DESC, ci.id DESC
+        {limit_sql}
     """
     async with transaction() as conn:
         await conn.execute("SELECT fn_expirar_codigos_vencidos()")
-        cur = await conn.execute(sql, tuple(params))
-        return await cur.fetchall()
+        cnt_cur = await conn.execute(count_sql, tuple(params))
+        total = int((await cnt_cur.fetchone() or {}).get("total") or 0)
+        cur = await conn.execute(sql, tuple(items_params))
+        items = await cur.fetchall()
+    return {"total": total, "items": items}
 
 
 async def revoke_code(codigo_id: int) -> bool:
@@ -1148,7 +1249,7 @@ async def get_reportes_docente(
     where_sql = " AND ".join(aula_filter_clauses)
 
     aulas_sql = f"""
-        SELECT a.id, a.nombre, a.nivel, a.periodo_lectivo,
+        SELECT a.id, a.nombre, a.nivel, a.curso, a.paralelo, a.periodo_lectivo,
                COUNT(DISTINCT CASE WHEN m.estado = 'ACTIVA' AND al.activo = TRUE THEN al.id END)
                  AS total_alumnos,
                COUNT(DISTINCT rc.id) AS total_registros,
@@ -1160,8 +1261,8 @@ async def get_reportes_docente(
         LEFT JOIN alumnos al ON al.id = m.alumno_id
         LEFT JOIN registros_conducta rc ON rc.aula_id = a.id
         WHERE {where_sql}
-        GROUP BY a.id, a.nombre, a.nivel, a.periodo_lectivo
-        ORDER BY a.nombre ASC
+        GROUP BY a.id, a.nombre, a.nivel, a.curso, a.paralelo, a.periodo_lectivo
+        ORDER BY a.nivel ASC, a.curso ASC NULLS LAST, a.paralelo ASC NULLS LAST, a.nombre ASC
     """
 
     categorias_sql = f"""

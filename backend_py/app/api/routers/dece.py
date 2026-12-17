@@ -18,8 +18,21 @@ router = APIRouter(
 async def get_panel(
     aulaId: str | None = Query(default=None),
     estado: str | None = Query(default=None),
+    search: str = Query(default=""),
+    curso: str = Query(default=""),
+    paralelo: str = Query(default=""),
+    page: str | None = Query(default=None),
+    pageSize: str | None = Query(default=None),
 ) -> dict[str, Any]:
-    data = await dece_service.get_panel_seguimiento(aula_id_param=aulaId, estado_param=estado)
+    data = await dece_service.get_panel_seguimiento(
+        aula_id_param=aulaId,
+        estado_param=estado,
+        search=search,
+        curso=curso,
+        paralelo=paralelo,
+        page_param=page,
+        page_size_param=pageSize,
+    )
     return ok_response(data=data)
 
 

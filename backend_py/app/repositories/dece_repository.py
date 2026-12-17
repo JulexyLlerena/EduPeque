@@ -25,10 +25,10 @@ async def get_kpis() -> dict[str, int]:
 
 async def list_aulas_activas() -> list[dict[str, Any]]:
     sql = """
-        SELECT id, nombre, nivel, periodo_lectivo
+        SELECT id, nombre, nivel, curso, paralelo, periodo_lectivo
         FROM aulas
         WHERE activa = TRUE
-        ORDER BY nombre ASC
+        ORDER BY nivel ASC, curso ASC NULLS LAST, paralelo ASC NULLS LAST, nombre ASC
     """
     async with get_connection() as conn:
         cur = await conn.execute(sql)
@@ -36,8 +36,14 @@ async def list_aulas_activas() -> list[dict[str, Any]]:
 
 
 async def list_casos(
-    aula_id: int | None = None, estado: str | None = None
-) -> list[dict[str, Any]]:
+    aula_id: int | None = None,
+    estado: str | None = None,
+    search: str = "",
+    curso: str = "",
+    paralelo: str = "",
+    page: int | None = None,
+    page_size: int = 10,
+) -> dict[str, Any]:
     where_clauses = ["al.activo = TRUE"]
     params: list[Any] = []
 
@@ -47,13 +53,50 @@ async def list_casos(
     if estado:
         params.append(estado)
         where_clauses.append("sd.estado = %s")
+    if curso.strip():
+        params.append(curso.strip())
+        where_clauses.append("LOWER(TRIM(COALESCE(au.curso, ''))) = LOWER(%s)")
+    if paralelo.strip():
+        params.append(paralelo.strip())
+        where_clauses.append("UPPER(TRIM(COALESCE(au.paralelo, ''))) = UPPER(%s)")
+    if search.strip():
+        like = f"%{search.strip()}%"
+        params.extend([like, like, like, like, like, like, like])
+        where_clauses.append(
+            "(CONCAT(al.nombres, ' ', al.apellidos) ILIKE %s "
+            "OR al.nombres ILIKE %s "
+            "OR al.apellidos ILIKE %s "
+            "OR COALESCE(al.cedula, '') ILIKE %s "
+            "OR COALESCE(au.nombre, '') ILIKE %s "
+            "OR COALESCE(au.curso, '') ILIKE %s "
+            "OR COALESCE(au.paralelo, '') ILIKE %s)"
+        )
+
+    where_sql = " AND ".join(where_clauses)
+    base_from = """
+        FROM seguimientos_dece sd
+        INNER JOIN alumnos al ON al.id = sd.alumno_id
+        LEFT JOIN matriculas m ON m.alumno_id = al.id AND m.estado = 'ACTIVA'
+        LEFT JOIN aulas au ON au.id = m.aula_id AND au.activa = TRUE
+        LEFT JOIN registros_conducta rc ON rc.id = sd.ultimo_registro_id
+        LEFT JOIN categorias_conducta cc ON cc.id = rc.categoria_id
+    """
+    count_sql = f"SELECT COUNT(*) AS total {base_from} WHERE {where_sql}"
+
+    limit_sql = ""
+    items_params = list(params)
+    if page is not None:
+        offset = (page - 1) * page_size
+        limit_sql = "LIMIT %s OFFSET %s"
+        items_params.extend([page_size, offset])
 
     sql = f"""
         SELECT sd.id, sd.alumno_id, sd.ultimo_registro_id, sd.estado,
                sd.fecha_apertura, sd.fecha_actualizacion,
                al.nombres AS alumno_nombres, al.apellidos AS alumno_apellidos,
-               al.avatar_codigo,
+               al.cedula AS alumno_cedula, al.avatar_codigo,
                au.id AS aula_id, au.nombre AS aula_nombre, au.nivel AS aula_nivel,
+               au.curso AS aula_curso, au.paralelo AS aula_paralelo,
                rc.fecha_registro AS ultimo_registro_fecha,
                rc.puntaje AS ultimo_registro_puntaje,
                cc.nombre AS ultima_categoria,
@@ -61,13 +104,8 @@ async def list_casos(
                 FROM registros_conducta rc2
                 WHERE rc2.alumno_id = sd.alumno_id AND rc2.requiere_seguimiento_dece = TRUE)
                  AS total_registros_marcados
-        FROM seguimientos_dece sd
-        INNER JOIN alumnos al ON al.id = sd.alumno_id
-        LEFT JOIN matriculas m ON m.alumno_id = al.id AND m.estado = 'ACTIVA'
-        LEFT JOIN aulas au ON au.id = m.aula_id AND au.activa = TRUE
-        LEFT JOIN registros_conducta rc ON rc.id = sd.ultimo_registro_id
-        LEFT JOIN categorias_conducta cc ON cc.id = rc.categoria_id
-        WHERE {' AND '.join(where_clauses)}
+        {base_from}
+        WHERE {where_sql}
         ORDER BY CASE sd.estado
                    WHEN 'PENDIENTE_REVISION' THEN 1
                    WHEN 'EN_ACOMPANAMIENTO' THEN 2
@@ -75,10 +113,14 @@ async def list_casos(
                    ELSE 4
                  END,
                  sd.fecha_actualizacion DESC, sd.id DESC
+        {limit_sql}
     """
     async with get_connection() as conn:
-        cur = await conn.execute(sql, tuple(params))
-        return await cur.fetchall()
+        cnt_cur = await conn.execute(count_sql, tuple(params))
+        total = int((await cnt_cur.fetchone() or {}).get("total") or 0)
+        cur = await conn.execute(sql, tuple(items_params))
+        items = await cur.fetchall()
+    return {"total": total, "items": items}
 
 
 async def find_caso_by_id(seguimiento_id: int) -> dict[str, Any] | None:
@@ -86,9 +128,11 @@ async def find_caso_by_id(seguimiento_id: int) -> dict[str, Any] | None:
         SELECT sd.id, sd.alumno_id, sd.ultimo_registro_id, sd.estado,
                sd.fecha_apertura, sd.fecha_actualizacion,
                al.nombres AS alumno_nombres, al.apellidos AS alumno_apellidos,
+               al.cedula AS alumno_cedula,
                fn_calcular_edad_alumno(al.fecha_nacimiento) AS alumno_edad,
                al.avatar_codigo,
                au.id AS aula_id, au.nombre AS aula_nombre, au.nivel AS aula_nivel,
+               au.curso AS aula_curso, au.paralelo AS aula_paralelo,
                rc.puntaje AS ultimo_puntaje, rc.observacion AS ultima_observacion,
                rc.fecha_registro AS ultima_fecha_registro,
                cc.nombre AS ultima_categoria,

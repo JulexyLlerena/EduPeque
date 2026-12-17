@@ -1,3 +1,4 @@
+import math
 from typing import Any
 
 from app.core.exceptions import AppError
@@ -14,7 +15,13 @@ ALLOWED_TRANSITIONS: dict[str, set[str]] = {
 
 
 async def get_panel_seguimiento(
-    aula_id_param: str | None = None, estado_param: str | None = None
+    aula_id_param: str | None = None,
+    estado_param: str | None = None,
+    search: str = "",
+    curso: str = "",
+    paralelo: str = "",
+    page_param: str | None = None,
+    page_size_param: str | None = None,
 ) -> dict[str, Any]:
     aula_id = None
     if aula_id_param and aula_id_param.strip():
@@ -28,10 +35,48 @@ async def get_panel_seguimiento(
         if estado not in ESTADOS_SEGUIMIENTO:
             raise AppError(400, "El estado de seguimiento seleccionado no es válido.")
 
+    clean_search = search.strip()[:100]
+    clean_curso = curso.strip()[:60]
+    clean_paralelo = paralelo.strip()[:10]
+    page = min(parse_positive_int(page_param), 500) if page_param else None
+    page_size = min(parse_positive_int(page_size_param) or 10, 100)
+
     kpis = await dece_repository.get_kpis()
     aulas = await dece_repository.list_aulas_activas()
-    casos = await dece_repository.list_casos(aula_id=aula_id, estado=estado)
-    return {"kpis": kpis, "aulas": aulas, "casos": casos}
+    casos_res = await dece_repository.list_casos(
+        aula_id=aula_id,
+        estado=estado,
+        search=clean_search,
+        curso=clean_curso,
+        paralelo=clean_paralelo,
+        page=page,
+        page_size=page_size,
+    )
+    total = casos_res["total"]
+    total_pages = 1 if page is None else max(1, math.ceil(total / page_size))
+    safe_page = 1 if page is None else min(page, total_pages)
+    if page is not None and page > total_pages and total > 0:
+        casos_res = await dece_repository.list_casos(
+            aula_id=aula_id,
+            estado=estado,
+            search=clean_search,
+            curso=clean_curso,
+            paralelo=clean_paralelo,
+            page=safe_page,
+            page_size=page_size,
+        )
+
+    return {
+        "kpis": kpis,
+        "aulas": aulas,
+        "casos": casos_res["items"],
+        "pagination": {
+            "total": total,
+            "page": safe_page,
+            "pageSize": page_size if page is not None else max(total, 1),
+            "totalPages": total_pages,
+        },
+    }
 
 
 async def get_detalle_caso(seguimiento_id_param: str) -> dict[str, Any]:

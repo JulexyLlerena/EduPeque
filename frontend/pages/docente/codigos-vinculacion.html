@@ -58,8 +58,15 @@
             <h2 style="font-size: 1.08rem; font-weight: 800; margin-bottom: 14px;">Generar nuevo código</h2>
             <form id="generarCodigoForm" novalidate>
               <div class="form-group">
-                <label for="alumnoCodigoSelect" class="form-label">Alumno *</label>
-                <select id="alumnoCodigoSelect" class="form-control"></select>
+                <label class="form-label">Alumno *</label>
+                <input type="hidden" id="alumnoCodigoId" />
+                <div id="alumnoCodigoBox" class="selector-trigger-box">
+                  <div class="selector-trigger-summary">
+                    <div id="alumnoCodigoLabel" class="selector-trigger-title">Cargando alumnos...</div>
+                    <div id="alumnoCodigoSub" class="selector-trigger-sub">Busca por nombre, cédula, aula, curso o paralelo</div>
+                  </div>
+                  <button type="button" id="btnPickAlumnoCodigo" class="btn btn-lavender btn-sm">Buscar</button>
+                </div>
               </div>
               <div class="form-group">
                 <label for="diasVigenciaInput" class="form-label">Vigencia (días) *</label>
@@ -96,8 +103,26 @@
 
           <!-- Listado de códigos emitidos -->
           <section class="card">
-            <h2 style="font-size: 1.08rem; font-weight: 800; margin-bottom: 14px;">Códigos generados</h2>
+            <h2 style="font-size: 1.08rem; font-weight: 800; margin-bottom: 12px;">Códigos generados</h2>
+            <div class="admin-filter-bar">
+              <div class="form-group" style="flex: 1 1 210px;">
+                <input type="search" id="codigosSearchInput" class="form-control" maxlength="100" placeholder="Buscar por código, alumno, cédula, aula, curso o paralelo..." />
+              </div>
+              <div class="form-group" style="flex: 0 1 150px;">
+                <select id="codigosEstadoFilter" class="form-control" aria-label="Filtrar por estado">
+                  <option value="">Todos los estados</option>
+                  <option value="ACTIVO">ACTIVO</option>
+                  <option value="USADO">USADO</option>
+                  <option value="VENCIDO">VENCIDO</option>
+                  <option value="REVOCADO">REVOCADO</option>
+                </select>
+              </div>
+            </div>
             <div id="codigosTableContainer"></div>
+            <div id="codigosPaginationBar" class="pagination-bar hidden">
+              <span id="codigosPaginationInfo"></span>
+              <div id="codigosPaginationPages" class="pagination-pages"></div>
+            </div>
           </section>
         </div>
       </main>

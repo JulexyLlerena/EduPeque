@@ -1,6 +1,6 @@
 from typing import Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 
 from app.api.deps import require_docente_admin
 from app.schemas.common import ok_response
@@ -28,10 +28,28 @@ router = APIRouter(
 )
 
 
+@router.get("/filtros")
+async def get_filtros_academicos() -> dict[str, Any]:
+    filtros = await admin_docente_service.get_catalog_filters()
+    return ok_response(data=filtros)
+
+
 @router.get("/docentes")
-async def list_docentes() -> dict[str, Any]:
-    docentes = await admin_docente_service.list_docentes()
-    return ok_response(data={"docentes": docentes})
+async def list_docentes(
+    search: str = Query(default=""),
+    rol: str = Query(default=""),
+    activo: str | None = Query(default=None),
+    page: str | None = Query(default=None),
+    pageSize: str | None = Query(default=None),
+) -> dict[str, Any]:
+    data = await admin_docente_service.list_docentes(
+        search=search,
+        rol=rol,
+        activo_param=activo,
+        page_param=page,
+        page_size_param=pageSize,
+    )
+    return ok_response(data=data)
 
 
 @router.post("/docentes", status_code=201)
@@ -59,9 +77,27 @@ async def toggle_docente_status(
 
 
 @router.get("/aulas")
-async def list_aulas() -> dict[str, Any]:
-    aulas = await admin_docente_service.list_aulas()
-    return ok_response(data={"aulas": aulas})
+async def list_aulas(
+    search: str = Query(default=""),
+    nivel: str = Query(default=""),
+    curso: str = Query(default=""),
+    paralelo: str = Query(default=""),
+    periodoLectivo: str = Query(default=""),
+    activa: str | None = Query(default=None),
+    page: str | None = Query(default=None),
+    pageSize: str | None = Query(default=None),
+) -> dict[str, Any]:
+    data = await admin_docente_service.list_aulas(
+        search=search,
+        nivel=nivel,
+        curso=curso,
+        paralelo=paralelo,
+        periodo_lectivo=periodoLectivo,
+        activa_param=activa,
+        page_param=page,
+        page_size_param=pageSize,
+    )
+    return ok_response(data=data)
 
 
 @router.post("/aulas", status_code=201)
@@ -83,9 +119,23 @@ async def toggle_aula_status(aulaId: str, payload: AulaEstadoRequest) -> dict[st
 
 
 @router.get("/asignaciones")
-async def list_asignaciones() -> dict[str, Any]:
-    asignaciones = await admin_docente_service.list_asignaciones()
-    return ok_response(data={"asignaciones": asignaciones})
+async def list_asignaciones(
+    search: str = Query(default=""),
+    aulaId: str | None = Query(default=None),
+    docenteId: str | None = Query(default=None),
+    activo: str | None = Query(default=None),
+    page: str | None = Query(default=None),
+    pageSize: str | None = Query(default=None),
+) -> dict[str, Any]:
+    data = await admin_docente_service.list_asignaciones(
+        search=search,
+        aula_id_param=aulaId,
+        docente_id_param=docenteId,
+        activo_param=activo,
+        page_param=page,
+        page_size_param=pageSize,
+    )
+    return ok_response(data=data)
 
 
 @router.post("/asignaciones", status_code=201)
@@ -103,9 +153,27 @@ async def toggle_asignacion_status(
 
 
 @router.get("/alumnos")
-async def list_alumnos() -> dict[str, Any]:
-    alumnos = await admin_docente_service.list_alumnos()
-    return ok_response(data={"alumnos": alumnos})
+async def list_alumnos(
+    search: str = Query(default=""),
+    aulaId: str | None = Query(default=None),
+    nivel: str = Query(default=""),
+    curso: str = Query(default=""),
+    paralelo: str = Query(default=""),
+    activo: str | None = Query(default=None),
+    page: str | None = Query(default=None),
+    pageSize: str | None = Query(default=None),
+) -> dict[str, Any]:
+    data = await admin_docente_service.list_alumnos(
+        search=search,
+        aula_id_param=aulaId,
+        nivel=nivel,
+        curso=curso,
+        paralelo=paralelo,
+        activo_param=activo,
+        page_param=page,
+        page_size_param=pageSize,
+    )
+    return ok_response(data=data)
 
 
 @router.post("/alumnos", status_code=201)
@@ -133,9 +201,19 @@ async def matricular_alumno(alumnoId: str, payload: AlumnoMatriculaRequest) -> d
 
 
 @router.get("/dece")
-async def list_personal_dece() -> dict[str, Any]:
-    personal = await admin_docente_service.list_personal_dece()
-    return ok_response(data={"personalDece": personal})
+async def list_personal_dece(
+    search: str = Query(default=""),
+    activo: str | None = Query(default=None),
+    page: str | None = Query(default=None),
+    pageSize: str | None = Query(default=None),
+) -> dict[str, Any]:
+    data = await admin_docente_service.list_personal_dece(
+        search=search,
+        activo_param=activo,
+        page_param=page,
+        page_size_param=pageSize,
+    )
+    return ok_response(data=data)
 
 
 @router.post("/dece", status_code=201)
@@ -158,4 +236,3 @@ async def toggle_personal_dece_status(
         data={"personalDece": personal},
         message="Estado del personal DECE actualizado.",
     )
-

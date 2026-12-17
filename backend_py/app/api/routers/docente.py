@@ -26,6 +26,8 @@ async def get_panel(
     aulaId: str | None = Query(default=None),
     search: str = Query(default=""),
     filtro: str = Query(default="todos"),
+    curso: str = Query(default=""),
+    paralelo: str = Query(default=""),
     page: str | None = Query(default=None),
 ) -> dict[str, Any]:
     data = await docente_service.get_panel_data(
@@ -33,6 +35,8 @@ async def get_panel(
         aula_id_param=aulaId,
         search=search,
         filtro=filtro,
+        curso=curso,
+        paralelo=paralelo,
         page_param=page,
     )
     return ok_response(data=data)
@@ -48,8 +52,23 @@ async def get_categorias() -> dict[str, Any]:
 async def get_alumnos_disponibles(
     user: dict[str, Any] = Depends(require_role("DOCENTE")),
     aulaId: str | None = Query(default=None),
+    allAulas: bool = Query(default=False),
+    search: str = Query(default=""),
+    curso: str = Query(default=""),
+    paralelo: str = Query(default=""),
+    page: str | None = Query(default=None),
+    pageSize: str | None = Query(default=None),
 ) -> dict[str, Any]:
-    data = await docente_service.list_alumnos_disponibles(user=user, aula_id_param=aulaId)
+    data = await docente_service.list_alumnos_disponibles(
+        user=user,
+        aula_id_param=aulaId,
+        all_aulas=allAulas,
+        search=search,
+        curso=curso,
+        paralelo=paralelo,
+        page_param=page,
+        page_size_param=pageSize,
+    )
     return ok_response(data=data)
 
 
@@ -167,11 +186,20 @@ async def get_seguimiento_acompanamiento(
 async def listar_codigos(
     user: dict[str, Any] = Depends(require_role("DOCENTE")),
     alumnoId: str | None = Query(default=None),
+    search: str = Query(default=""),
+    estado: str = Query(default=""),
+    page: str | None = Query(default=None),
+    pageSize: str | None = Query(default=None),
 ) -> dict[str, Any]:
-    codigos = await docente_service.listar_codigos_vinculacion(
-        user=user, alumno_id_param=alumnoId
+    data = await docente_service.listar_codigos_vinculacion(
+        user=user,
+        alumno_id_param=alumnoId,
+        search=search,
+        estado=estado,
+        page_param=page,
+        page_size_param=pageSize,
     )
-    return ok_response(data={"codigos": codigos})
+    return ok_response(data=data)
 
 
 @router.post("/codigos", status_code=201)
