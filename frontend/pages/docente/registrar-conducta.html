@@ -44,112 +44,304 @@
         <div class="page-header-row">
           <div>
             <h1 class="page-title">Registrar una conducta</h1>
-            <p class="page-subtitle">Observa con atención. Acompaña con intención.</p>
+            <p class="page-subtitle">Selecciona el aula y estudiante, revisa su ficha y registra observaciones de forma ágil.</p>
+          </div>
+          <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+            <span id="scheduleBadge" class="badge badge-lavender">Aula activa · Lun–Vie</span>
+            <button type="button" id="btnToggleAcompanamiento" class="btn btn-secondary btn-sm">
+              Acompañamiento (<span id="accompanimentCountBadge">0</span>)
+            </button>
           </div>
         </div>
 
-        <div id="conductaAlert" class="alert hidden"></div>
+        <!-- Barra de alerta con reintento ante fallos de API -->
+        <div id="conductaAlertWrap" class="hidden" style="margin-bottom: 16px;">
+          <div id="conductaAlert" class="alert" style="margin-bottom: 8px;"></div>
+          <button type="button" id="btnReintentarCarga" class="btn btn-secondary btn-sm hidden">
+            ↻ Reintentar carga
+          </button>
+        </div>
 
-        <!-- Selector de alumno + tarjeta de contexto (Pág. 3) -->
-        <div class="student-banner">
-          <div class="student-banner-main">
-            <img id="studentAvatar" src="/assets/img/avatar-menta.svg" alt="Avatar alumno" class="avatar-circle" />
-            <div class="student-select-wrap">
-              <label for="alumnoSelect" class="form-label" style="margin-bottom: 4px;">Alumno seleccionado</label>
-              <select id="alumnoSelect" class="form-control"></select>
+        <!-- Panel desplegable independiente: Estudiantes que requieren acompañamiento -->
+        <section id="accompanimentDrawer" class="card accompaniment-drawer hidden">
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; flex-wrap: wrap;">
+            <div>
+              <h2 style="font-size: 1.02rem; font-weight: 800; margin-bottom: 2px;">
+                Estudiantes que requieren acompañamiento
+              </h2>
+              <p class="text-secondary" style="font-size: 0.84rem; margin-bottom: 0;">
+                Seguimientos DECE pendientes, observaciones recientes bajas y estudiantes pendientes de revisión en esta aula.
+              </p>
             </div>
-            <div id="studentMetaText" class="text-secondary" style="font-size: 0.88rem;"></div>
+            <button type="button" id="btnCerrarAcompanamiento" class="btn btn-secondary btn-sm">
+              Ocultar panel
+            </button>
           </div>
-          <span id="studentBadge" class="badge badge-mint hidden">Sin novedades</span>
-        </div>
+          <div id="accompanimentList" class="accompaniment-list"></div>
+        </section>
 
-        <div class="two-col-grid">
-          <!-- Formulario Nuevo registro -->
+        <!-- Indicador visual de etapas -->
+        <nav class="stage-stepper" aria-label="Etapas de registro">
+          <div id="stepPill1" class="stage-step-pill active">
+            <span>1.</span>
+            <span>Aula y estudiante</span>
+          </div>
+          <div id="stepPill2" class="stage-step-pill">
+            <span>2.</span>
+            <span>Ficha de seguimiento</span>
+          </div>
+          <div id="stepPill3" class="stage-step-pill">
+            <span>3.</span>
+            <span>Registrar conducta</span>
+          </div>
+        </nav>
+
+        <!-- ETAPA 1: Seleccionar aula y estudiante -->
+        <section id="stage1Section">
+          <section class="daily-strip" aria-label="Seguimiento diario del aula">
+            <div class="daily-stat-pill is-pending">
+              <span class="daily-stat-value" id="kpiPendientesHoy">0</span>
+              <span class="daily-stat-label">Pendientes hoy</span>
+            </div>
+            <div class="daily-stat-pill is-observed">
+              <span class="daily-stat-value" id="kpiObservadosHoy">0</span>
+              <span class="daily-stat-label">Con nuevas observaciones</span>
+            </div>
+            <div class="daily-stat-pill is-kept">
+              <span class="daily-stat-value" id="kpiMantenidosHoy">0</span>
+              <span class="daily-stat-label">Estado mantenido hoy</span>
+            </div>
+            <div class="daily-stat-pill is-updated">
+              <span class="daily-stat-value" id="kpiActualizadosHoy">0</span>
+              <span class="daily-stat-label">Estado actualizado hoy</span>
+            </div>
+          </section>
+
+          <section class="classroom-toolbar">
+            <div class="classroom-toolbar-top">
+              <div class="form-group" style="margin-bottom: 0;">
+                <label for="aulaSelect" class="form-label">Aula de trabajo</label>
+                <select id="aulaSelect" class="form-control"></select>
+              </div>
+              <div class="form-group" style="margin-bottom: 0;">
+                <label for="alumnoSearchInput" class="form-label">Buscar estudiante</label>
+                <input
+                  type="search"
+                  id="alumnoSearchInput"
+                  class="form-control"
+                  placeholder="Escribe nombre o apellido..."
+                />
+              </div>
+              <div class="form-group" style="margin-bottom: 0;">
+                <label for="alumnoSelect" class="form-label">Selección rápida</label>
+                <select id="alumnoSelect" class="form-control"></select>
+              </div>
+            </div>
+          </section>
+
+          <div id="studentCardsGrid" class="student-select-grid"></div>
+        </section>
+
+        <!-- ETAPA 2: Ficha de seguimiento del estudiante -->
+        <section id="stage2Section" class="hidden">
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 14px; flex-wrap: wrap;">
+            <button type="button" id="btnBackToStage1" class="btn btn-secondary btn-sm">
+              ← Cambiar aula o estudiante
+            </button>
+            <a href="/pages/docente/historial-alumnos.html" id="btnVerHistorialDesdeFicha" class="btn btn-lavender btn-sm">
+              Ver historial completo →
+            </a>
+          </div>
+
           <section class="card">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px;">
-              <h2 style="font-size: 1.1rem; font-weight: 800; margin-bottom: 0;">Nuevo registro</h2>
-              <span id="currentTimestampLabel" class="text-secondary" style="font-size: 0.84rem;"></span>
+            <div class="student-banner" style="margin-bottom: 18px; box-shadow: none;">
+              <div class="student-banner-main">
+                <img id="studentAvatar" src="/assets/img/avatar-menta.svg" alt="Avatar alumno" class="avatar-circle avatar-lg" />
+                <div>
+                  <h2 id="fichaNombreAlumno" style="font-size: 1.2rem; font-weight: 800; margin-bottom: 2px;">Estudiante</h2>
+                  <div id="studentAulaLabel" style="font-size: 0.88rem; font-weight: 700; color: var(--color-primary);"></div>
+                  <div id="studentMetaText" class="text-secondary" style="font-size: 0.84rem;"></div>
+                </div>
+              </div>
+              <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                <span id="studentEstadoBadge" class="badge badge-lavender">Estado: Sin asignar</span>
+                <span id="studentBadge" class="badge badge-mint hidden">Sin novedades</span>
+              </div>
+            </div>
+
+            <div class="ficha-grid">
+              <div class="ficha-detail-box">
+                <div class="form-label" style="margin-bottom: 4px;">Estado actual de conducta en el aula</div>
+                <div id="fichaEstadoTexto" style="font-weight: 800; font-size: 1rem; margin-bottom: 4px;">Sin estado asignado</div>
+                <div id="studentStateMeta" class="text-secondary" style="font-size: 0.82rem;">
+                  Permanece guardado entre días y sesiones hasta que decidas modificarlo.
+                </div>
+              </div>
+
+              <div class="ficha-detail-box">
+                <div class="form-label" style="margin-bottom: 4px;">Última observación registrada</div>
+                <div id="fichaUltimaObsTitulo" style="font-weight: 700; font-size: 0.92rem; margin-bottom: 4px;">
+                  Sin observaciones previas en esta aula
+                </div>
+                <div id="fichaUltimaObsDetalle" class="text-secondary" style="font-size: 0.82rem;"></div>
+              </div>
+            </div>
+
+            <div class="ficha-actions-bar">
+              <div class="ficha-actions-primary">
+                <button type="button" id="btnMantenerEstado" class="btn btn-mint">
+                  ✓ Mantener estado actual
+                </button>
+                <button type="button" id="btnOpenActualizarEstado" class="btn btn-secondary">
+                  ✎ Actualizar estado
+                </button>
+                <button type="button" id="btnIrRegistrar" class="btn btn-primary">
+                  + Registrar nueva observación
+                </button>
+              </div>
+              <button type="button" id="btnToggleEstadoHistorial" class="btn btn-secondary btn-sm">
+                Historial de cambios (0)
+              </button>
+            </div>
+
+            <!-- Panel compacto para actualizar explícitamente el estado -->
+            <div id="estadoEditBox" class="hidden" style="margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--color-border);">
+              <div class="student-state-controls">
+                <div class="form-group" style="margin-bottom: 0;">
+                  <label for="estadoConductaSelect" class="form-label">Nuevo estado de conducta</label>
+                  <select id="estadoConductaSelect" class="form-control">
+                    <option value="DESTACADO">Destacado</option>
+                    <option value="ADECUADO" selected>Adecuado</option>
+                    <option value="EN_OBSERVACION">En observación</option>
+                    <option value="REQUIERE_APOYO">Requiere apoyo</option>
+                  </select>
+                </div>
+                <div class="form-group" style="margin-bottom: 0;">
+                  <label for="estadoMotivoInput" class="form-label">Motivo o nota breve (opcional)</label>
+                  <input
+                    type="text"
+                    id="estadoMotivoInput"
+                    class="form-control"
+                    maxlength="255"
+                    placeholder="Ej. Avance sostenido en convivencia grupal"
+                  />
+                </div>
+                <button type="button" id="btnActualizarEstado" class="btn btn-primary btn-sm">
+                  Guardar estado
+                </button>
+                <button type="button" id="btnCancelarEditEstado" class="btn btn-secondary btn-sm">
+                  Cancelar
+                </button>
+              </div>
+            </div>
+
+            <div id="estadoHistorialContainer" class="hidden" style="margin-top: 14px;"></div>
+          </section>
+        </section>
+
+        <!-- ETAPA 3: Registrar conducta -->
+        <section id="stage3Section" class="hidden">
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 14px; flex-wrap: wrap;">
+            <button type="button" id="btnBackToStage2" class="btn btn-secondary btn-sm">
+              ← Volver a la ficha
+            </button>
+            <div id="stage3StudentSummary" class="badge badge-lavender"></div>
+          </div>
+
+          <section class="card" style="max-width: 820px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px;">
+              <h2 style="font-size: 1.1rem; font-weight: 800; margin-bottom: 0;">Nueva observación conductual</h2>
+              <span id="currentTimestampLabel" class="text-secondary" style="font-size: 0.82rem;"></span>
+            </div>
+
+            <div class="segmented-tabs segmented-tabs-2" role="tablist" aria-label="Modalidad de registro">
+              <button type="button" id="tabModoIndividual" class="segmented-tab active" role="tab" aria-selected="true">
+                Registro individual
+              </button>
+              <button type="button" id="tabModoIntegral" class="segmented-tab" role="tab" aria-selected="false">
+                Evaluación integral (3 categorías)
+              </button>
             </div>
 
             <form id="conductaForm" novalidate>
-              <div class="form-group">
-                <label class="form-label">Categoría de conducta *</label>
-                <div id="categoriasGroup" class="pill-options"></div>
-                <span id="categoriaError" class="field-error hidden">Selecciona una categoría.</span>
+              <!-- Modalidad A: Registro individual -->
+              <div id="panelModoIndividual">
+                <div class="form-group">
+                  <label class="form-label">Categoría de conducta *</label>
+                  <div id="categoriasGroup" class="pill-options"></div>
+                  <span id="categoriaError" class="field-error hidden">Selecciona una categoría.</span>
+                </div>
+
+                <div class="form-group">
+                  <label class="form-label">Puntaje de la observación *</label>
+                  <div id="puntajeGroup" class="score-scale">
+                    <button type="button" class="score-btn" data-score="1">1</button>
+                    <button type="button" class="score-btn" data-score="2">2</button>
+                    <button type="button" class="score-btn" data-score="3">3</button>
+                    <button type="button" class="score-btn" data-score="4">4</button>
+                    <button type="button" class="score-btn" data-score="5">5</button>
+                  </div>
+                  <div class="score-legend">
+                    <span>1 · Necesita apoyo</span>
+                    <span>3 · En proceso</span>
+                    <span>5 · Lo logra con autonomía</span>
+                  </div>
+                  <span id="puntajeError" class="field-error hidden">Selecciona un puntaje del 1 al 5.</span>
+                </div>
+
+                <div class="form-group">
+                  <label for="observacionInput" class="form-label">¿Qué observaste? *</label>
+                  <textarea
+                    id="observacionInput"
+                    class="form-control"
+                    rows="4"
+                    maxlength="500"
+                    placeholder="Describe lo ocurrido de manera objetiva..."
+                  ></textarea>
+                  <div style="display: flex; justify-content: space-between; margin-top: 6px;">
+                    <span id="observacionError" class="field-error hidden">Escribe entre 5 y 500 caracteres.</span>
+                    <span id="charCounter" class="text-secondary" style="font-size: 0.8rem; margin-left: auto;">
+                      0 / 500 caracteres
+                    </span>
+                  </div>
+                </div>
+
+                <label class="dece-check-box" style="cursor: pointer;">
+                  <input type="checkbox" id="deceCheckbox" />
+                  <span>Marcar para seguimiento del DECE</span>
+                </label>
               </div>
 
-              <div class="form-group">
-                <label class="form-label">Puntaje de la observación *</label>
-                <div id="puntajeGroup" class="score-scale">
-                  <button type="button" class="score-btn" data-score="1">1</button>
-                  <button type="button" class="score-btn" data-score="2">2</button>
-                  <button type="button" class="score-btn" data-score="3">3</button>
-                  <button type="button" class="score-btn" data-score="4">4</button>
-                  <button type="button" class="score-btn" data-score="5">5</button>
-                </div>
-                <div class="score-legend">
-                  <span>1 · Necesita apoyo</span>
-                  <span>5 · Lo logra con autonomía</span>
-                </div>
-                <span id="puntajeError" class="field-error hidden">Selecciona un puntaje del 1 al 5.</span>
+              <!-- Modalidad B: Evaluación integral -->
+              <div id="panelModoIntegral" class="hidden">
+                <p class="text-secondary" style="font-size: 0.86rem; margin-bottom: 12px;">
+                  Activa una, dos o las tres categorías según lo observado. Cada categoría conserva su propio puntaje y descripción en una sola transacción.
+                </p>
+                <div id="integralCategoriesContainer" class="integral-grid"></div>
+                <span id="integralError" class="field-error hidden" style="margin-bottom: 12px;"></span>
               </div>
-
-              <div class="form-group">
-                <label for="observacionInput" class="form-label">¿Qué observaste?</label>
-                <textarea
-                  id="observacionInput"
-                  class="form-control"
-                  rows="4"
-                  maxlength="500"
-                  placeholder="Describe lo ocurrido de manera objetiva..."
-                ></textarea>
-                <div style="display: flex; justify-content: space-between; margin-top: 6px;">
-                  <span id="observacionError" class="field-error hidden">Escribe entre 5 y 500 caracteres.</span>
-                  <span id="charCounter" class="text-secondary" style="font-size: 0.8rem; margin-left: auto;">
-                    0 / 500 caracteres
-                  </span>
-                </div>
-              </div>
-
-              <label class="dece-check-box" style="cursor: pointer;">
-                <input type="checkbox" id="deceCheckbox" />
-                <span>Marcar para seguimiento del DECE</span>
-              </label>
 
               <div class="form-actions-row">
-                <a href="/pages/docente/mi-aula.html" class="btn btn-secondary">Cancelar</a>
-                <button type="submit" id="btnGuardarConducta" class="btn btn-primary">Guardar registro</button>
+                <button type="button" id="btnLimpiarConducta" class="btn btn-secondary">Limpiar campos</button>
+                <button type="submit" id="btnGuardarConducta" class="btn btn-primary">Guardar observación</button>
+              </div>
+
+              <div id="postSaveActions" class="hidden" style="margin-top: 16px; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;">
+                <button type="button" id="btnPostSaveFicha" class="btn btn-lavender btn-sm">
+                  ← Volver a la ficha del estudiante
+                </button>
+                <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                  <a href="/pages/docente/historial-alumnos.html" id="btnPostSaveHistorial" class="btn btn-secondary btn-sm">
+                    Ver historial
+                  </a>
+                  <button type="button" id="btnContinuarSiguiente" class="btn btn-mint btn-sm">
+                    Continuar con otro estudiante →
+                  </button>
+                </div>
               </div>
             </form>
           </section>
-
-          <!-- Guía metodológica derecha (Pág. 3) -->
-          <div style="display: flex; flex-direction: column; gap: 18px;">
-            <section class="card" style="background: var(--color-lavender); border: none;">
-              <h3 style="font-size: 1.05rem; font-weight: 800; margin-bottom: 8px;">
-                Pequeñas acciones, grandes avances
-              </h3>
-              <p class="text-secondary" style="font-size: 0.9rem; margin-bottom: 14px;">
-                Registra hechos concretos y reconoce el esfuerzo, no solo el resultado.
-              </p>
-              <div style="display: flex; flex-direction: column; gap: 8px; font-size: 0.9rem; font-weight: 700;">
-                <div><span style="color: var(--color-primary);">01</span> Describe lo ocurrido</div>
-                <div><span style="color: var(--color-primary);">02</span> Evita etiquetas y comparaciones</div>
-                <div><span style="color: var(--color-primary);">03</span> Propón un siguiente paso</div>
-              </div>
-            </section>
-
-            <section class="card">
-              <h3 style="font-size: 1rem; font-weight: 800; margin-bottom: 8px;">Acompañamiento oportuno</h3>
-              <p class="text-secondary" style="font-size: 0.88rem; margin-bottom: 10px;">
-                Al marcar el registro, el equipo DECE podrá revisar el caso y agregar observaciones.
-              </p>
-              <p class="text-secondary" style="font-size: 0.88rem; margin-bottom: 0;">
-                La familia recibe el resumen de conducta, no las notas internas del DECE.
-              </p>
-            </section>
-          </div>
-        </div>
+        </section>
       </main>
     </div>
   </div>

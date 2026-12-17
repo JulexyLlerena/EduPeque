@@ -1,11 +1,16 @@
 from typing import Any
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response
 
 from app.api.deps import require_role
 from app.core.rate_limit import enforce_code_validation_rate_limit
 from app.schemas.common import ok_response
-from app.schemas.docente import CodigoGenerarRequest, ConductaCreateRequest
+from app.schemas.docente import (
+    CodigoGenerarRequest,
+    ConductaCreateRequest,
+    ConductaIntegralRequest,
+    EstadoConductaUpdateRequest,
+)
 from app.services import docente_service
 
 router = APIRouter(
@@ -55,6 +60,7 @@ async def get_historial_alumno(
     fechaInicio: str | None = Query(default=None),
     fechaFin: str | None = Query(default=None),
     categoriaId: str | None = Query(default=None),
+    aulaId: str | None = Query(default=None),
     page: str | None = Query(default=None),
 ) -> dict[str, Any]:
     data = await docente_service.get_historial_alumno(
@@ -63,18 +69,98 @@ async def get_historial_alumno(
         fecha_inicio=fechaInicio,
         fecha_fin=fechaFin,
         categoria_id_param=categoriaId,
+        aula_id_param=aulaId,
         page_param=page,
     )
     return ok_response(data=data)
 
 
+@router.get("/alumnos/{alumnoId}/conducta-reciente")
+async def get_conducta_reciente(
+    alumnoId: str,
+    user: dict[str, Any] = Depends(require_role("DOCENTE")),
+    aulaId: str | None = Query(default=None),
+    limit: str | None = Query(default=None),
+) -> dict[str, Any]:
+    data = await docente_service.get_conducta_reciente(
+        user=user,
+        alumno_id_param=alumnoId,
+        aula_id_param=aulaId,
+        limit_param=limit,
+    )
+    return ok_response(data=data)
+
+
+@router.get("/alumnos/{alumnoId}/estado-conducta")
+async def get_estado_conducta(
+    alumnoId: str,
+    user: dict[str, Any] = Depends(require_role("DOCENTE")),
+    aulaId: str | None = Query(default=None),
+) -> dict[str, Any]:
+    data = await docente_service.get_estado_conducta_aula(
+        user=user, alumno_id_param=alumnoId, aula_id_param=aulaId
+    )
+    return ok_response(data=data)
+
+
+@router.put("/alumnos/{alumnoId}/estado-conducta")
+async def actualizar_estado_conducta(
+    alumnoId: str,
+    payload: EstadoConductaUpdateRequest,
+    user: dict[str, Any] = Depends(require_role("DOCENTE")),
+) -> dict[str, Any]:
+    data = await docente_service.actualizar_estado_conducta_aula(
+        user=user, alumno_id_param=alumnoId, payload=payload
+    )
+    msg = (
+        "Estado mantenido correctamente para la jornada actual."
+        if payload.tipoAccion == "MANTENIDO"
+        else "Estado actual de conducta actualizado correctamente."
+    )
+    return ok_response(data=data, message=msg)
+
+
 @router.post("/conducta", status_code=201)
 async def crear_conducta(
     payload: ConductaCreateRequest,
+    response: Response,
     user: dict[str, Any] = Depends(require_role("DOCENTE")),
 ) -> dict[str, Any]:
     result = await docente_service.crear_registro_conducta(user=user, payload=payload)
+    if result.get("duplicado"):
+        response.status_code = 200
+        return ok_response(
+            data=result,
+            message="Esta observación ya había sido guardada; se evitó duplicarla.",
+        )
     return ok_response(data=result, message="Registro de conducta guardado correctamente.")
+
+
+@router.post("/conducta/integral", status_code=201)
+async def crear_conducta_integral(
+    payload: ConductaIntegralRequest,
+    response: Response,
+    user: dict[str, Any] = Depends(require_role("DOCENTE")),
+) -> dict[str, Any]:
+    result = await docente_service.crear_evaluacion_integral(user=user, payload=payload)
+    if result.get("duplicado"):
+        response.status_code = 200
+        return ok_response(
+            data=result,
+            message="Esta evaluación integral ya había sido guardada; se evitó duplicarla.",
+        )
+    return ok_response(data=result, message="Evaluación integral guardada correctamente.")
+
+
+@router.get("/seguimiento-acompanamiento")
+async def get_seguimiento_acompanamiento(
+    user: dict[str, Any] = Depends(require_role("DOCENTE")),
+    aulaId: str | None = Query(default=None),
+) -> dict[str, Any]:
+    data = await docente_service.get_seguimiento_acompanamiento(
+        user=user, aula_id_param=aulaId
+    )
+    return ok_response(data=data)
 
 
 @router.get("/codigos")

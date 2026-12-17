@@ -18,10 +18,18 @@ const state = {
   page: 1
 };
 
+const ESTADO_BADGES = {
+  DESTACADO: { text: 'Estado: Destacado', cls: 'badge badge-mint' },
+  ADECUADO: { text: 'Estado: Adecuado', cls: 'badge badge-lavender' },
+  EN_OBSERVACION: { text: 'Estado: En observación', cls: 'badge badge-yellow' },
+  REQUIERE_APOYO: { text: 'Estado: Requiere apoyo', cls: 'badge badge-error' }
+};
+
 const historialAlert = document.getElementById('historialAlert');
 const alumnoSelect = document.getElementById('alumnoSelect');
 const studentAvatar = document.getElementById('studentAvatar');
 const studentMeta = document.getElementById('studentMeta');
+const studentEstadoConductaBadge = document.getElementById('studentEstadoConductaBadge');
 const studentStatusBadge = document.getElementById('studentStatusBadge');
 const topbarContext = document.getElementById('topbarContext');
 const btnNuevoRegistro = document.getElementById('btnNuevoRegistro');
@@ -72,7 +80,7 @@ function renderTable(registros) {
 
   const thead = document.createElement('thead');
   const headerRow = document.createElement('tr');
-  ['FECHA', 'CATEGORÍA', 'OBSERVACIÓN', 'PUNTAJE', 'ESTADO'].forEach((label) => {
+  ['FECHA Y HORA', 'AULA', 'CATEGORÍA', 'OBSERVACIÓN', 'PUNTAJE', 'ESTADO'].forEach((label) => {
     const th = document.createElement('th');
     th.textContent = label;
     headerRow.appendChild(th);
@@ -80,16 +88,38 @@ function renderTable(registros) {
   thead.appendChild(headerRow);
   table.appendChild(thead);
 
+  const todayKey = new Date().toISOString().slice(0, 10);
   const tbody = document.createElement('tbody');
   registros.items.forEach((item) => {
     const tr = document.createElement('tr');
 
     const tdFecha = document.createElement('td');
     tdFecha.style.whiteSpace = 'nowrap';
-    tdFecha.textContent = formatDateTimeEs(item.fecha_registro);
+    const fechaText = document.createElement('div');
+    fechaText.textContent = formatDateTimeEs(item.fecha_registro);
+    const fechaKey = String(item.fecha_registro || '').slice(0, 10);
+    const timeTag = document.createElement('span');
+    timeTag.className = fechaKey === todayKey ? 'badge badge-mint' : 'badge badge-lavender';
+    timeTag.style.marginTop = '4px';
+    timeTag.textContent = fechaKey === todayKey ? 'Reciente' : 'Anterior';
+    tdFecha.appendChild(fechaText);
+    tdFecha.appendChild(timeTag);
+
+    const tdAula = document.createElement('td');
+    tdAula.textContent = item.aula_nombre || '—';
 
     const tdCategoria = document.createElement('td');
-    tdCategoria.textContent = item.categoria_nombre;
+    const catName = document.createElement('div');
+    catName.style.fontWeight = '700';
+    catName.textContent = item.categoria_nombre;
+    tdCategoria.appendChild(catName);
+    if (item.sesion_evaluacion_id) {
+      const sesBadge = document.createElement('span');
+      sesBadge.className = 'badge badge-lavender';
+      sesBadge.style.marginTop = '4px';
+      sesBadge.textContent = 'Evaluación integral';
+      tdCategoria.appendChild(sesBadge);
+    }
 
     const tdObs = document.createElement('td');
     tdObs.className = 'td-observacion';
@@ -98,15 +128,19 @@ function renderTable(registros) {
     const tdPuntaje = document.createElement('td');
     tdPuntaje.style.fontWeight = '700';
     tdPuntaje.style.whiteSpace = 'nowrap';
-    tdPuntaje.textContent = `${item.puntaje} / 5`;
+    const pBadge = document.createElement('span');
+    pBadge.className = item.puntaje >= 4 ? 'score-badge score-badge-high' : item.puntaje >= 3 ? 'score-badge score-badge-mid' : 'score-badge score-badge-low';
+    pBadge.textContent = `${item.puntaje} / 5`;
+    tdPuntaje.appendChild(pBadge);
 
     const tdEstado = document.createElement('td');
     const badge = document.createElement('span');
     badge.className = item.requiere_seguimiento_dece ? 'badge badge-yellow' : 'badge badge-mint';
-    badge.textContent = item.requiere_seguimiento_dece ? 'Seguimiento' : 'Registrado';
+    badge.textContent = item.requiere_seguimiento_dece ? 'Seguimiento DECE' : 'Registrado';
     tdEstado.appendChild(badge);
 
     tr.appendChild(tdFecha);
+    tr.appendChild(tdAula);
     tr.appendChild(tdCategoria);
     tr.appendChild(tdObs);
     tr.appendChild(tdPuntaje);
@@ -174,6 +208,15 @@ async function loadHistorial() {
     studentAvatar.src = getAvatarPath(alumno.avatar_codigo);
     studentMeta.textContent = `${alumno.aula_nivel || '-'} · ${alumno.aula_nombre || 'Sin aula'} · ${alumno.edad} años`;
     topbarContext.textContent = `Docentes / ${alumno.aula_nivel || 'Historial'} · ${alumno.aula_nombre || 'Alumno'}`;
+
+    if (studentEstadoConductaBadge) {
+      const est = ESTADO_BADGES[alumno.estado_conducta_actual] || {
+        text: 'Estado: Sin asignar',
+        cls: 'badge badge-lavender'
+      };
+      studentEstadoConductaBadge.className = est.cls;
+      studentEstadoConductaBadge.textContent = est.text;
+    }
 
     studentStatusBadge.classList.remove('hidden');
     studentStatusBadge.className = alumno.en_seguimiento ? 'badge badge-yellow' : 'badge badge-mint';

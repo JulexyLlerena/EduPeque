@@ -1,19 +1,66 @@
+from typing import Literal
+
 from pydantic import ConfigDict, Field, StrictBool, field_validator
 
 from app.core.utils import is_valid_birth_date, is_valid_email, is_valid_phone
 from app.schemas.common import StrictSchema
 
 VALID_AVATARS = {"menta", "violeta", "sol", "coral", "melocoton", "lila", "cielo"}
+EstadoConductaActual = Literal[
+    "DESTACADO",
+    "ADECUADO",
+    "EN_OBSERVACION",
+    "REQUIERE_APOYO",
+]
 
 
 class ConductaCreateRequest(StrictSchema):
     model_config = ConfigDict(extra="ignore", str_strip_whitespace=True)
 
     alumnoId: int = Field(..., gt=0)
+    aulaId: int | None = Field(default=None, gt=0)
     categoriaId: int = Field(..., gt=0)
     puntaje: int = Field(..., ge=1, le=5)
     observacion: str = Field(..., min_length=5, max_length=500)
     requiereSeguimientoDece: StrictBool = Field(default=False)
+    idempotencyKey: str | None = Field(default=None, max_length=64)
+
+
+class ConductaIntegralItem(StrictSchema):
+    model_config = ConfigDict(extra="ignore", str_strip_whitespace=True)
+
+    categoriaId: int = Field(..., gt=0)
+    puntaje: int = Field(..., ge=1, le=5)
+    observacion: str = Field(..., min_length=5, max_length=500)
+    requiereSeguimientoDece: StrictBool = Field(default=False)
+
+
+class ConductaIntegralRequest(StrictSchema):
+    model_config = ConfigDict(extra="ignore", str_strip_whitespace=True)
+
+    alumnoId: int = Field(..., gt=0)
+    aulaId: int | None = Field(default=None, gt=0)
+    evaluaciones: list[ConductaIntegralItem] = Field(..., min_length=1, max_length=3)
+    idempotencyKey: str | None = Field(default=None, max_length=64)
+
+    @field_validator("evaluaciones")
+    @classmethod
+    def check_unique_categories(cls, items: list[ConductaIntegralItem]) -> list[ConductaIntegralItem]:
+        seen: set[int] = set()
+        for item in items:
+            if item.categoriaId in seen:
+                raise ValueError("No se puede repetir la misma categoría en una evaluación integral.")
+            seen.add(item.categoriaId)
+        return items
+
+
+class EstadoConductaUpdateRequest(StrictSchema):
+    model_config = ConfigDict(extra="ignore", str_strip_whitespace=True)
+
+    aulaId: int | None = Field(default=None, gt=0)
+    estadoConducta: EstadoConductaActual | None = Field(default=None)
+    tipoAccion: Literal["ACTUALIZADO", "MANTENIDO"] = Field(default="ACTUALIZADO")
+    motivo: str | None = Field(default=None, max_length=255)
 
 
 class CodigoGenerarRequest(StrictSchema):

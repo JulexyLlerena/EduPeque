@@ -655,3 +655,403 @@
     font-size: 1rem;
   }
 }
+
+/* Modernización módulo Registrar una conducta */
+.daily-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.daily-stat-pill {
+  background: var(--color-white);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
+  box-shadow: var(--shadow-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.daily-stat-pill.is-pending {
+  background: #fffdf5;
+  border-color: #f3dfb0;
+}
+
+.daily-stat-pill.is-observed {
+  background: #f6fdf9;
+  border-color: #bfe6cf;
+}
+
+.daily-stat-pill.is-kept {
+  background: #f8f7ff;
+  border-color: #dfd7fb;
+}
+
+.daily-stat-pill.is-updated {
+  background: var(--color-white);
+  border-color: #d6c8fa;
+}
+
+.daily-stat-value {
+  font-size: 1.35rem;
+  font-weight: 800;
+  color: var(--color-text-primary);
+  line-height: 1.1;
+}
+
+.daily-stat-label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--color-text-secondary);
+}
+
+.classroom-toolbar {
+  background: var(--color-white);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: 16px 20px;
+  margin-bottom: 18px;
+  box-shadow: var(--shadow-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.classroom-toolbar-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: end;
+}
+
+.student-chips-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.student-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: 1.5px solid var(--color-border);
+  background: var(--color-bg);
+  color: var(--color-text-primary);
+  border-radius: var(--radius-pill);
+  padding: 6px 12px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.student-chip:hover {
+  border-color: var(--color-primary);
+}
+
+.student-chip.active {
+  background: var(--color-lavender);
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+
+.chip-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: #d0cbd8;
+}
+
+.chip-dot.dot-pending {
+  background: #e5a93c;
+}
+
+.chip-dot.dot-observed {
+  background: #3aa76d;
+}
+
+.chip-dot.dot-kept {
+  background: var(--color-primary);
+}
+
+.chip-dot.dot-updated {
+  background: #4e6cf0;
+}
+
+.student-state-card {
+  background: var(--color-white);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: 16px 20px;
+  margin-bottom: 18px;
+  box-shadow: var(--shadow-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.student-state-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) auto auto;
+  gap: 10px;
+  align-items: end;
+}
+
+.segmented-tabs-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-bottom: 16px;
+}
+
+.integral-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-bottom: 16px;
+}
+
+.integral-category-card {
+  border: 1.5px solid var(--color-border);
+  border-radius: 14px;
+  padding: 14px 16px;
+  background: var(--color-bg);
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.integral-category-card.is-selected {
+  background: var(--color-white);
+  border-color: var(--color-primary);
+}
+
+.integral-category-card.is-skipped {
+  opacity: 0.7;
+}
+
+.integral-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.integral-toggle-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font-weight: 800;
+  font-size: 0.96rem;
+  color: var(--color-text-primary);
+  cursor: pointer;
+}
+
+.integral-card-body {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.score-scale-sm .score-btn {
+  padding: 9px 6px;
+  font-size: 0.95rem;
+}
+
+.score-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  font-size: 0.78rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.score-badge-high {
+  background: var(--color-mint);
+  color: var(--color-mint-text);
+}
+
+.score-badge-mid {
+  background: var(--color-lavender);
+  color: var(--color-primary);
+}
+
+.score-badge-low {
+  background: var(--color-yellow);
+  color: var(--color-yellow-text);
+}
+
+.accompaniment-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.accompaniment-item {
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  padding: 12px 14px;
+  background: var(--color-bg);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.accompaniment-item-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.accompaniment-item-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.recent-timeline-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.recent-timeline-item {
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  padding: 12px 14px;
+  background: var(--color-white);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.recent-timeline-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 0.8rem;
+  color: var(--color-text-secondary);
+}
+
+/* Flujo por etapas - Registrar conducta */
+.stage-stepper {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.stage-step-pill {
+  background: var(--color-white);
+  border: 1.5px solid var(--color-border);
+  border-radius: 12px;
+  padding: 10px 14px;
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--color-text-secondary);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.stage-step-pill.active {
+  background: var(--color-lavender);
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+
+.stage-step-pill.completed {
+  background: #f6fdf9;
+  border-color: #bfe6cf;
+  color: var(--color-mint-text);
+}
+
+.student-select-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 14px;
+  margin-top: 14px;
+}
+
+.student-pick-card {
+  background: var(--color-white);
+  border: 1.5px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: 16px;
+  box-shadow: var(--shadow-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  transition: border-color 0.15s ease, transform 0.1s ease;
+}
+
+.student-pick-card:hover {
+  border-color: var(--color-primary);
+  transform: translateY(-1px);
+}
+
+.student-pick-card.is-selected {
+  border-color: var(--color-primary);
+  background: #faf9ff;
+}
+
+.ficha-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 18px;
+}
+
+.ficha-detail-box {
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  padding: 14px 16px;
+}
+
+.ficha-actions-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.ficha-actions-primary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.accompaniment-drawer {
+  margin-bottom: 18px;
+}
+
+@media (max-width: 960px) {
+  .daily-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .classroom-toolbar-top,
+  .student-state-controls,
+  .ficha-grid,
+  .stage-stepper {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 480px) {
+  .daily-strip {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
