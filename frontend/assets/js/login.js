@@ -35,16 +35,6 @@ function updatePrototypeNotice() {
 
     prototypePreviewLink.href = resolvePath('/pages/familia/resumen.html');
     prototypePreviewLink.textContent = 'Explorar vista Representante →';
-
-  } else if (selectedRole === 'DECE') {
-    prototypeNotice.classList.remove('hidden');
-
-    prototypeNoticeText.textContent =
-      'Ingresa con tu cuenta DECE o explora la vista previa del panel de seguimiento.';
-
-    prototypePreviewLink.href = resolvePath('/pages/dece/seguimiento.html');
-    prototypePreviewLink.textContent = 'Explorar vista DECE →';
-
   } else {
     prototypeNotice.classList.add('hidden');
   }
