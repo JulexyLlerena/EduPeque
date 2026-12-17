@@ -48,9 +48,39 @@ async function crearObservacion(req, res, next) {
   }
 }
 
+async function getReportes(req, res, next) {
+  try {
+    const reportes = await deceService.getReportes(req.query.periodoLectivo);
+    res.json({ ok: true, data: { reportes } });
+  } catch (error) {
+    next(error);
+  }
+}
+
+async function getCasoHistorial(req, res, next) {
+  try {
+    const data = await deceService.getHistorialAlumnoCaso(req.params.seguimientoId, req.query);
+    res.json({ ok: true, data });
+  } catch (error) {
+    next(error);
+  }
+}
+
+async function getObservacionesPanel(req, res, next) {
+  try {
+    const data = await deceService.getPanelObservaciones(req.query);
+    res.json({ ok: true, data });
+  } catch (error) {
+    next(error);
+  }
+}
+
 module.exports = {
   getPanel,
   getCasoDetalle,
   actualizarEstado,
-  crearObservacion
+  crearObservacion,
+  getReportes,
+  getCasoHistorial,
+  getObservacionesPanel
 };

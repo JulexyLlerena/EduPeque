@@ -17,29 +17,26 @@
         <div class="sidebar-section-label">BIENESTAR ESTUDIANTIL</div>
         <nav class="sidebar-nav">
           <a href="/pages/dece/seguimiento.html" class="nav-item active">Casos de seguimiento</a>
-          <a href="#observaciones-dece" class="nav-item">Observaciones</a>
-          <a href="#reportes-dece" class="nav-item">Reportes</a>
+          <a href="/pages/dece/observaciones.html" class="nav-item">Observaciones</a>
+          <a href="/pages/dece/seguimiento.html#reportes-dece" class="nav-item">Reportes</a>
         </nav>
       </div>
       <div class="sidebar-footer">
         <div>Un espacio para crecer.</div>
-        <a href="/index.html">Volver al inicio</a>
+        <a href="/pages/dece/seguimiento.html">Panel DECE</a>
       </div>
     </aside>
 
     <div class="main-area">
       <header class="topbar">
         <div class="topbar-breadcrumb">DECE / Seguimiento</div>
-        <div class="topbar-user" id="topbarUserLabel">Equipo DECE · Orientación (Avance)</div>
+        <div class="topbar-user" id="topbarUserLabel">Cargando sesión...</div>
         <div class="topbar-actions">
-          <a href="/index.html" id="btnSalirDece" class="btn btn-secondary btn-sm">× Cerrar sesión</a>
+          <button type="button" id="btnLogout" class="btn btn-secondary btn-sm">× Cerrar sesión</button>
         </div>
       </header>
 
       <main class="page-content">
-        <div id="deceModeBanner" class="alert alert-info">
-          Cargando panel de seguimiento DECE...
-        </div>
         <div id="deceFeedbackAlert" class="alert hidden"></div>
 
         <div class="page-header-row">
@@ -47,7 +44,7 @@
             <h1 class="page-title">Acompañar a tiempo hace la diferencia</h1>
             <p class="page-subtitle">Consulta los casos del aula y construye un seguimiento en equipo.</p>
           </div>
-          <span class="badge badge-lavender" id="deceStageBadge">Avance Etapa 3</span>
+          <span class="badge badge-mint" id="deceSessionBadge">Sesión DECE activa</span>
         </div>
 
         <section class="kpi-grid">
@@ -67,30 +64,11 @@
 
         <div class="dece-master-detail">
           <section class="card">
-            <h2 style="font-size: 1.08rem; font-weight: 800; margin-bottom: 12px;">Casos para seguimiento</h2>
-            <div class="form-group" style="margin-bottom: 10px;">
-              <input
-                type="search"
-                id="deceSearchInput"
-                class="form-control"
-                maxlength="100"
-                placeholder="Buscar por alumno, cédula, aula, curso o paralelo..."
-                aria-label="Buscar casos DECE"
-              />
-            </div>
+            <h2 style="font-size: 1.08rem; font-weight: 800; margin-bottom: 14px;">Casos para seguimiento</h2>
             <div class="dece-filters-row">
-              <select id="filterCursoSelect" class="form-control" aria-label="Filtrar por curso">
-                <option value="">Todos los cursos</option>
+              <select id="filterAulaSelect" class="form-control" aria-label="Filtrar por aula">
+                <option value="">Todas las aulas</option>
               </select>
-              <select id="filterParaleloSelect" class="form-control" aria-label="Filtrar por paralelo">
-                <option value="">Todos los paralelos</option>
-              </select>
-              <div style="display: flex; gap: 6px; align-items: center;">
-                <select id="filterAulaSelect" class="form-control" aria-label="Filtrar por aula" style="flex: 1;">
-                  <option value="">Todas las aulas</option>
-                </select>
-                <button type="button" id="btnPickDeceAula" class="btn btn-lavender btn-sm hidden" title="Buscar aula">Buscar</button>
-              </div>
               <select id="filterEstadoSelect" class="form-control" aria-label="Filtrar por estado">
                 <option value="">Todos los estados</option>
                 <option value="PENDIENTE_REVISION">Pendiente de revisión</option>
@@ -98,12 +76,22 @@
                 <option value="CERRADO">Cerrado</option>
               </select>
             </div>
+            <div class="dece-search-row">
+              <input
+                type="search"
+                id="searchCasoInput"
+                class="form-control"
+                style="flex: 1 1 220px;"
+                maxlength="100"
+                placeholder="Buscar estudiante..."
+                aria-label="Buscar estudiante en seguimiento"
+              />
+              <span id="casosCountLabel" class="text-secondary" style="font-size: 0.82rem; font-weight: 700;">
+                0 casos
+              </span>
+            </div>
 
             <div id="casosListContainer" style="min-width: 0; overflow-wrap: anywhere;"></div>
-            <div id="decePaginationBar" class="pagination-bar hidden">
-              <span id="decePaginationInfo"></span>
-              <div id="decePaginationPages" class="pagination-pages"></div>
-            </div>
 
             <p class="text-secondary" style="font-size: 0.8rem; margin-top: 14px; margin-bottom: 0;">
               Acceso restringido al equipo de orientación y bienestar.
@@ -150,6 +138,10 @@
               <h3 style="font-size: 0.98rem; font-weight: 800; margin-bottom: 10px;">Observaciones del DECE</h3>
               <div id="observacionesTimeline" class="dece-obs-timeline" style="min-width: 0; overflow-wrap: anywhere;"></div>
 
+              <div id="casoCerradoNotice" class="alert alert-warning hidden" style="margin-bottom: 12px;">
+                Este caso está cerrado. Reábrelo a «En acompañamiento» para registrar nuevas observaciones.
+              </div>
+
               <form id="observacionForm" novalidate>
                 <div class="form-group" style="margin-bottom: 12px;">
                   <label for="notaInternaInput" class="form-label">Nota interna confidencial *</label>
@@ -184,25 +176,37 @@
               <p class="text-secondary" style="font-size: 0.8rem; margin-top: 10px; margin-bottom: 0;">
                 Notas internas. No se comparten con las familias.
               </p>
+
+              <div class="dece-history-box">
+                <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; flex-wrap: wrap;">
+                  <h3 style="font-size: 0.98rem; font-weight: 800; margin-bottom: 0;">Historial conductual del estudiante</h3>
+                  <span id="casoHistorialResumen" class="text-secondary" style="font-size: 0.8rem; font-weight: 700;"></span>
+                </div>
+                <div id="casoHistorialContainer"></div>
+                <div id="casoHistorialPaginacion" class="pagination-bar hidden">
+                  <span id="casoHistorialInfo"></span>
+                  <div id="casoHistorialPages" class="pagination-pages"></div>
+                </div>
+              </div>
             </div>
           </section>
         </div>
 
-        <section class="card" id="reportes-dece" style="margin-top: 22px;">
-          <div class="page-header-row" style="margin-bottom: 12px;">
+        <section class="card dece-reports-card" id="reportes-dece">
+          <div class="page-header-row" style="margin-bottom: 14px;">
             <div>
-              <h2 style="font-size: 1.05rem; font-weight: 800; margin-bottom: 4px;">Reportes de bienestar por aula</h2>
+              <h2 style="font-size: 1.08rem; font-weight: 800; margin-bottom: 4px;">Reportes de bienestar por aula</h2>
               <p class="text-secondary" style="font-size: 0.88rem; margin-bottom: 0;">
-                Consolidado institucional de casos por código de aula, curso, paralelo y promedio conductual.
+                Consolidado de casos derivados, estados de atención y promedio conductual del último registro.
               </p>
             </div>
-            <div style="display: flex; gap: 8px; align-items: center;">
-              <select id="reportePeriodoSelect" class="form-control" style="min-width: 160px;" aria-label="Filtrar reporte por periodo">
+            <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+              <select id="reportePeriodoSelect" class="form-control" style="min-width: 170px;" aria-label="Filtrar reportes por periodo lectivo">
                 <option value="">Todos los periodos</option>
               </select>
             </div>
           </div>
-          <div id="deceReportesContainer"></div>
+          <div id="reportesTableContainer"></div>
         </section>
       </main>
     </div>

@@ -4,14 +4,15 @@ const { requireAuth, requireRole } = require('../middleware/authMiddleware');
 
 const router = express.Router();
 
-// Acceso exclusivo para el equipo DECE (pendiente de conectar en app.js / routes/index.js en integración)
+// Acceso exclusivo para el equipo DECE
 router.use(requireAuth, requireRole('DECE'));
 
 router.get('/panel', deceController.getPanel);
+router.get('/observaciones', deceController.getObservacionesPanel);
 router.get('/casos/:seguimientoId', deceController.getCasoDetalle);
+router.get('/casos/:seguimientoId/historial', deceController.getCasoHistorial);
 router.patch('/casos/:seguimientoId/estado', deceController.actualizarEstado);
 router.post('/casos/:seguimientoId/observaciones', deceController.crearObservacion);
-
-// TODO (siguiente avance): GET /api/dece/reportes para consolidado por aula y periodo
+router.get('/reportes', deceController.getReportes);
 
 module.exports = router;

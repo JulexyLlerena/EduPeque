@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EduPeque | Observaciones DECE</title>
+  <link rel="stylesheet" href="/assets/css/base.css" />
+  <link rel="stylesheet" href="/assets/css/layout.css" />
+  <link rel="stylesheet" href="/assets/css/components.css" />
+  <link rel="stylesheet" href="/assets/css/dece.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div>
+        <div class="brand-wordmark">edupeque</div>
+        <div class="sidebar-section-label">BIENESTAR ESTUDIANTIL</div>
+        <nav class="sidebar-nav">
+          <a href="/pages/dece/seguimiento.html" class="nav-item">Casos de seguimiento</a>
+          <a href="/pages/dece/observaciones.html" class="nav-item active">Observaciones</a>
+          <a href="/pages/dece/seguimiento.html#reportes-dece" class="nav-item">Reportes</a>
+        </nav>
+      </div>
+      <div class="sidebar-footer">
+        <div>Un espacio para crecer.</div>
+        <a href="/pages/dece/seguimiento.html">Panel DECE</a>
+      </div>
+    </aside>
+
+    <div class="main-area">
+      <header class="topbar">
+        <div class="topbar-breadcrumb">DECE / Observaciones</div>
+        <div class="topbar-user" id="topbarUserLabel">Cargando sesión...</div>
+        <div class="topbar-actions">
+          <button type="button" id="btnLogout" class="btn btn-secondary btn-sm">× Cerrar sesión</button>
+        </div>
+      </header>
+
+      <main class="page-content">
+        <div id="deceFeedbackAlert" class="alert hidden"></div>
+
+        <div class="page-header-row">
+          <div>
+            <h1 class="page-title">Panel de observaciones DECE</h1>
+            <p class="page-subtitle">
+              Bitácora confidencial de acompañamiento estudiantil, acuerdos y próximos pasos del equipo DECE.
+            </p>
+          </div>
+          <a href="/pages/dece/seguimiento.html" class="btn btn-secondary btn-sm">Volver a casos</a>
+        </div>
+
+        <section class="dece-kpi-grid-4">
+          <div class="kpi-card kpi-lavender">
+            <div class="kpi-value" id="kpiTotalObservaciones">0</div>
+            <div class="kpi-label">Observaciones totales</div>
+          </div>
+          <div class="kpi-card kpi-mint">
+            <div class="kpi-value" id="kpiConProximoPaso">0</div>
+            <div class="kpi-label">Con próximo paso</div>
+          </div>
+          <div class="kpi-card kpi-yellow">
+            <div class="kpi-value" id="kpiCasosConObs">0</div>
+            <div class="kpi-label">Casos acompañados</div>
+          </div>
+          <div class="kpi-card kpi-blue">
+            <div class="kpi-value" id="kpiUltimos7Dias">0</div>
+            <div class="kpi-label">Últimos 7 días</div>
+          </div>
+        </section>
+
+        <section class="card" style="margin-bottom: 18px;">
+          <h2 style="font-size: 1.05rem; font-weight: 800; margin-bottom: 12px;">
+            Registrar nueva observación confidencial
+          </h2>
+          <form id="quickObsForm" novalidate>
+            <div class="dece-filters-row" style="margin-bottom: 12px;">
+              <div>
+                <label for="quickCasoSelect" class="form-label">Caso activo / estudiante</label>
+                <select id="quickCasoSelect" class="form-control" required>
+                  <option value="">Selecciona un caso abierto...</option>
+                </select>
+                <div id="quickCasoError" class="form-error hidden"></div>
+              </div>
+              <div>
+                <label for="quickProximoPasoInput" class="form-label">Próximo paso acordado (opcional)</label>
+                <input
+                  type="text"
+                  id="quickProximoPasoInput"
+                  class="form-control"
+                  maxlength="255"
+                  placeholder="Ej. Entrevista familiar el próximo martes..."
+                />
+              </div>
+            </div>
+            <div style="margin-bottom: 12px;">
+              <label for="quickNotaInternaInput" class="form-label">Nota interna confidencial</label>
+              <textarea
+                id="quickNotaInternaInput"
+                class="form-control"
+                rows="3"
+                maxlength="1000"
+                placeholder="Registra avances, acuerdos con docente o seguimiento psicoeducativo..."
+                required
+              ></textarea>
+              <div id="quickNotaError" class="form-error hidden"></div>
+            </div>
+            <div style="display: flex; justify-content: flex-end;">
+              <button type="submit" id="btnGuardarQuickObs" class="btn btn-primary">
+                Guardar observación
+              </button>
+            </div>
+          </form>
+        </section>
+
+        <section class="card" style="margin-bottom: 18px;">
+          <h2 style="font-size: 1.05rem; font-weight: 800; margin-bottom: 12px;">Filtrar bitácora</h2>
+          <div class="dece-obs-filters-grid">
+            <div>
+              <label for="filterSearchInput" class="form-label">Buscar en notas o alumno</label>
+              <input
+                type="search"
+                id="filterSearchInput"
+                class="form-control"
+                maxlength="100"
+                placeholder="Estudiante, nota, paso o profesional..."
+              />
+            </div>
+            <div>
+              <label for="filterAulaSelect" class="form-label">Aula</label>
+              <select id="filterAulaSelect" class="form-control">
+                <option value="">Todas las aulas</option>
+              </select>
+            </div>
+            <div>
+              <label for="filterEstadoSelect" class="form-label">Estado del caso</label>
+              <select id="filterEstadoSelect" class="form-control">
+                <option value="">Todos los estados</option>
+                <option value="PENDIENTE_REVISION">Pendiente de revisión</option>
+                <option value="EN_ACOMPANAMIENTO">En acompañamiento</option>
+                <option value="CERRADO">Cerrado</option>
+              </select>
+            </div>
+            <div>
+              <label for="filterOrientadorSelect" class="form-label">Profesional DECE</label>
+              <select id="filterOrientadorSelect" class="form-control">
+                <option value="">Todo el equipo DECE</option>
+              </select>
+            </div>
+            <div>
+              <label for="filterFechaInicio" class="form-label">Desde</label>
+              <input type="date" id="filterFechaInicio" class="form-control" />
+            </div>
+            <div>
+              <label for="filterFechaFin" class="form-label">Hasta</label>
+              <input type="date" id="filterFechaFin" class="form-control" />
+            </div>
+            <div style="grid-column: span 2;">
+              <label class="dece-checkbox-inline">
+                <input type="checkbox" id="filterSoloProximoPaso" />
+                <span>Mostrar solo observaciones con próximo paso</span>
+              </label>
+            </div>
+          </div>
+          <div class="dece-obs-filters-actions">
+            <span id="obsCountLabel" class="text-secondary" style="font-size: 0.85rem; font-weight: 700;">
+              0 observaciones encontradas
+            </span>
+            <button type="button" id="btnLimpiarFiltros" class="btn btn-secondary btn-sm">
+              Limpiar filtros
+            </button>
+          </div>
+        </section>
+
+        <section>
+          <div id="observacionesFeedContainer" class="dece-obs-feed"></div>
+          <div id="paginationBar" class="dece-pagination hidden">
+            <span id="paginationInfo" class="text-secondary" style="font-size: 0.85rem;"></span>
+            <div class="dece-pagination-controls">
+              <button type="button" id="btnPrevPage" class="btn btn-secondary btn-sm">Anterior</button>
+              <span id="paginationPageLabel" style="font-size: 0.85rem; font-weight: 700;"></span>
+              <button type="button" id="btnNextPage" class="btn btn-secondary btn-sm">Siguiente</button>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <script type="module" src="/assets/js/dece/observaciones.js"></script>
+</body>
+</html>

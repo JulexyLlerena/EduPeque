@@ -19,7 +19,8 @@ async function login(req, res, next) {
         id: user.id,
         rol: user.rol,
         docenteId: user.docenteId,
-        esAdministrador: user.esAdministrador
+        esAdministrador: user.esAdministrador,
+        personalDeceId: user.personalDeceId || null
       };
 
       if (!body.recordarme) {

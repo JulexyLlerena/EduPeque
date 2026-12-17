@@ -18,36 +18,43 @@ function validateLoginRequest({ correo, password, rolEsperado }) {
   if (requestedRole && !ALLOWED_ROLES.includes(requestedRole)) {
     throw new AppError(400, 'El perfil seleccionado no es válido.');
   }
-  if (requestedRole === 'REPRESENTANTE' || requestedRole === 'DECE') {
+  if (requestedRole === 'REPRESENTANTE') {
     throw new AppError(
       501,
-      'En la Etapa 2 el inicio de sesión operativo está habilitado para el módulo Docente. Los módulos Representante y DECE permanecen como prototipo navegable.'
+      'En esta etapa el inicio de sesión operativo en Node.js está habilitado para Docente y DECE. El módulo Representante permanece como prototipo navegable.'
     );
   }
 
   return { email, requestedRole };
 }
 
-function assertDocenteAccountValid(user, requestedRole) {
+function assertAccountValid(user, requestedRole) {
   if (!user || !user.activo) {
     throw new AppError(401, 'Correo o contraseña incorrectos.');
   }
   if (requestedRole && user.rol !== requestedRole) {
     throw new AppError(403, 'Tu cuenta no corresponde al perfil seleccionado.');
   }
-  if (user.rol !== 'DOCENTE') {
-    throw new AppError(403, 'Acceso restringido al módulo docente en esta etapa.');
+  if (user.rol === 'DOCENTE') {
+    if (!user.docente_id || !user.docente_activo) {
+      throw new AppError(403, 'El perfil docente se encuentra desactivado.');
+    }
+    return;
   }
-  if (!user.docente_id || !user.docente_activo) {
-    throw new AppError(403, 'El perfil docente se encuentra desactivado.');
+  if (user.rol === 'DECE') {
+    if (!user.personal_dece_id || !user.dece_activo) {
+      throw new AppError(403, 'El perfil DECE se encuentra desactivado.');
+    }
+    return;
   }
+  throw new AppError(403, 'Acceso restringido a los módulos operativos en esta etapa.');
 }
 
 async function login({ correo, password, rolEsperado }) {
   const { email, requestedRole } = validateLoginRequest({ correo, password, rolEsperado });
   const user = await usuarioModel.findByEmailWithRole(email);
 
-  assertDocenteAccountValid(user, requestedRole);
+  assertAccountValid(user, requestedRole);
 
   const passwordMatches = await bcrypt.compare(password, user.password_hash);
   if (!passwordMatches) {
@@ -62,9 +69,10 @@ async function login({ correo, password, rolEsperado }) {
     nombres: user.nombres,
     apellidos: user.apellidos,
     rol: user.rol,
-    docenteId: user.docente_id,
+    docenteId: user.docente_id || null,
     esAdministrador: Boolean(user.es_administrador),
-    especialidad: user.especialidad || null
+    especialidad: user.especialidad || null,
+    personalDeceId: user.personal_dece_id || null
   };
 }
 

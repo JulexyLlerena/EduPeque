@@ -1,4 +1,4 @@
-/* Estilos propios del Módulo DECE (avance) */
+/* Estilos propios del Módulo DECE */
 
 .dece-master-detail {
   display: grid;
@@ -11,13 +11,25 @@
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 10px;
-  margin-bottom: 16px;
+  margin-bottom: 12px;
+}
+
+.dece-search-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+  flex-wrap: wrap;
 }
 
 .dece-cases-list {
   display: flex;
   flex-direction: column;
   gap: 12px;
+  max-height: 620px;
+  overflow-y: auto;
+  padding-right: 4px;
 }
 
 .dece-case-card {
@@ -90,7 +102,7 @@
   flex-direction: column;
   gap: 10px;
   margin-bottom: 16px;
-  max-height: 260px;
+  max-height: 240px;
   overflow-y: auto;
 }
 
@@ -118,14 +130,134 @@
   font-weight: 700;
 }
 
-.dece-reports-wip {
+.dece-history-box {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--color-border);
+}
+
+.dece-reports-card {
   margin-top: 22px;
-  border-style: dashed;
+}
+
+.dece-kpi-grid-4 {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 18px;
+}
+
+.dece-obs-filters-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  align-items: end;
+}
+
+.dece-obs-filters-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.dece-checkbox-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.dece-obs-feed {
+  display: grid;
+  gap: 14px;
+}
+
+.dece-obs-card {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: 16px;
+  box-shadow: var(--shadow-sm);
+}
+
+.dece-obs-card-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.dece-obs-student {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.dece-obs-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.85rem;
+  color: var(--color-text-muted);
+}
+
+.dece-obs-note {
+  margin: 0 0 10px;
+  line-height: 1.5;
+  color: var(--color-text);
+  white-space: pre-wrap;
+}
+
+.dece-obs-next-step {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: #f8fafc;
+  border-left: 3px solid var(--color-primary);
+  font-size: 0.9rem;
+  margin-bottom: 10px;
+}
+
+.dece-obs-card-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--color-border);
+  font-size: 0.85rem;
+  color: var(--color-text-muted);
+}
+
+.dece-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.dece-pagination-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 
 @media (max-width: 960px) {
   .dece-master-detail,
-  .dece-filters-row {
+  .dece-filters-row,
+  .dece-kpi-grid-4,
+  .dece-obs-filters-grid {
     grid-template-columns: 1fr;
   }
 }

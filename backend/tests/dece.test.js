@@ -83,6 +83,18 @@ async function runDeceTests() {
         { statusCode: 400 }
       );
 
+      deceModel.findCasoById = async () => ({ id: 10, estado: 'CERRADO' });
+      await assert.rejects(
+        () => deceService.cambiarEstadoCaso('10', { estado: 'PENDIENTE_REVISION' }),
+        { statusCode: 409 }
+      );
+      await assert.rejects(
+        () => deceService.agregarObservacion({ id: 30 }, '10', { notaInterna: 'Caso cerrado.' }),
+        { statusCode: 409 }
+      );
+
+      deceModel.findCasoById = async (id) => (id === 10 ? { id: 10, estado: 'PENDIENTE_REVISION' } : null);
+
       await assert.rejects(
         () => deceService.agregarObservacion({ id: 30 }, '10', { notaInterna: 'Ok' }),
         { statusCode: 400 }
@@ -122,15 +134,33 @@ async function runDeceTests() {
             rol: currentMockRole,
             docente_id: currentMockRole === 'DOCENTE' ? 2 : null,
             es_administrador: false,
-            docente_activo: currentMockRole === 'DOCENTE' ? true : null
+            docente_activo: currentMockRole === 'DOCENTE' ? true : null,
+            personal_dece_id: currentMockRole === 'DECE' ? 4 : null,
+            dece_activo: currentMockRole === 'DECE' ? true : null
           }
         ]
       })
     });
 
+    const originalReportes = deceModel.getConsolidadoPorAula;
+    const originalObsKpis = deceModel.getObservacionesKpis;
+    const originalOrientadores = deceModel.listPersonalDeceActivo;
+    const originalObsPanel = deceModel.listObservacionesPanel;
     deceModel.getKpis = async () => ({ casosActivos: 1, pendienteRevision: 1, enAcompanamiento: 0 });
     deceModel.listAulasActivas = async () => [];
     deceModel.listCasos = async () => [];
+    deceModel.getConsolidadoPorAula = async () => [{ aula_id: 1, aula_nombre: 'Aula Girasoles', total_casos: 1 }];
+    deceModel.getObservacionesKpis = async () => ({
+      totalObservaciones: 4,
+      conProximoPaso: 2,
+      casosConObservaciones: 2,
+      ultimos7Dias: 3
+    });
+    deceModel.listPersonalDeceActivo = async () => [{ id: 1, cargo: 'Psicólogo DECE', nombre_completo: 'Ana López' }];
+    deceModel.listObservacionesPanel = async () => ({
+      total: 1,
+      items: [{ id: 10, seguimiento_id: 5, nota_interna: 'Seguimiento familiar', proximo_paso: 'Entrevista' }]
+    });
 
     const app = express();
     app.use(express.json());
@@ -174,12 +204,94 @@ async function runDeceTests() {
       const body = await okRes.json();
       assert.equal(body.ok, true);
       assert.equal(body.data.kpis.casosActivos, 1);
+
+      const repRes = await fetch(`${baseUrl}/api/dece/reportes`, {
+        headers: { Cookie: cookie }
+      });
+      assert.equal(repRes.status, 200);
+      const repBody = await repRes.json();
+      assert.equal(repBody.data.reportes.length, 1);
+
+      const obsRes = await fetch(`${baseUrl}/api/dece/observaciones?soloConProximoPaso=true`, {
+        headers: { Cookie: cookie }
+      });
+      assert.equal(obsRes.status, 200);
+      const obsBody = await obsRes.json();
+      assert.equal(obsBody.ok, true);
+      assert.equal(obsBody.data.kpis.totalObservaciones, 4);
+      assert.equal(obsBody.data.orientadores.length, 1);
+      assert.equal(obsBody.data.observaciones.items.length, 1);
     } finally {
       await new Promise((resolve) => server.close(resolve));
       database.getPool = originalGetPool;
       deceModel.getKpis = originalKpis;
       deceModel.listAulasActivas = originalAulas;
       deceModel.listCasos = originalCasos;
+      deceModel.getConsolidadoPorAula = originalReportes;
+      deceModel.getObservacionesKpis = originalObsKpis;
+      deceModel.listPersonalDeceActivo = originalOrientadores;
+      deceModel.listObservacionesPanel = originalObsPanel;
+    }
+  });
+
+  // 4. Validación y armado del panel de observaciones DECE
+  await test('deceService.getPanelObservaciones valida filtros y arma respuesta paginada', async () => {
+    const originalObsKpis = deceModel.getObservacionesKpis;
+    const originalAulas = deceModel.listAulasActivas;
+    const originalOrientadores = deceModel.listPersonalDeceActivo;
+    const originalCasos = deceModel.listCasos;
+    const originalObsPanel = deceModel.listObservacionesPanel;
+
+    deceModel.getObservacionesKpis = async () => ({
+      totalObservaciones: 2,
+      conProximoPaso: 1,
+      casosConObservaciones: 1,
+      ultimos7Dias: 2
+    });
+    deceModel.listAulasActivas = async () => [{ id: 1, nombre: 'Aula Girasoles', nivel: 'Inicial 1' }];
+    deceModel.listPersonalDeceActivo = async () => [{ id: 2, cargo: 'Trabajador Social', nombre_completo: 'Carlos Vera' }];
+    deceModel.listCasos = async () => [
+      { id: 11, estado: 'EN_ACOMPANAMIENTO', alumno_nombres: 'Mia', alumno_apellidos: 'Paz' },
+      { id: 12, estado: 'CERRADO', alumno_nombres: 'Leo', alumno_apellidos: 'Ruiz' }
+    ];
+    deceModel.listObservacionesPanel = async (filters) => {
+      assert.equal(filters.soloConProximoPaso, true);
+      assert.equal(filters.estado, 'EN_ACOMPANAMIENTO');
+      return { total: 2, items: [{ id: 1, nota_interna: 'Nota 1' }, { id: 2, nota_interna: 'Nota 2' }] };
+    };
+
+    try {
+      await assert.rejects(
+        () => deceService.getPanelObservaciones({ aulaId: 'abc' }),
+        /Identificador de aula inválido/
+      );
+      await assert.rejects(
+        () => deceService.getPanelObservaciones({ personalDeceId: '0' }),
+        /Identificador de orientador inválido/
+      );
+      await assert.rejects(
+        () => deceService.getPanelObservaciones({ fechaInicio: '2026-10-10', fechaFin: '2026-10-01' }),
+        /fecha de inicio no puede ser posterior/
+      );
+
+      const panel = await deceService.getPanelObservaciones({
+        estado: 'en_acompanamiento',
+        soloConProximoPaso: 'true',
+        page: '1',
+        pageSize: '8'
+      });
+
+      assert.equal(panel.kpis.totalObservaciones, 2);
+      assert.equal(panel.casosAbiertos.length, 1);
+      assert.equal(panel.casosAbiertos[0].id, 11);
+      assert.equal(panel.observaciones.total, 2);
+      assert.equal(panel.observaciones.totalPages, 1);
+    } finally {
+      deceModel.getObservacionesKpis = originalObsKpis;
+      deceModel.listAulasActivas = originalAulas;
+      deceModel.listPersonalDeceActivo = originalOrientadores;
+      deceModel.listCasos = originalCasos;
+      deceModel.listObservacionesPanel = originalObsPanel;
     }
   });
 
