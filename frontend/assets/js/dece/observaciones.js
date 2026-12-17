@@ -27,6 +27,8 @@ const state = {
   fechaInicio: '',
   fechaFin: '',
   soloConProximoPaso: false,
+  casosAbiertos: [],
+  activeCasosSearch: '',
   catalogsLoaded: false
 };
 
@@ -38,6 +40,9 @@ const el = {
   kpiProximoPaso: document.getElementById('kpiConProximoPaso'),
   kpiCasos: document.getElementById('kpiCasosConObs'),
   kpiUltimos7: document.getElementById('kpiUltimos7Dias'),
+  activeCasosCountBadge: document.getElementById('activeCasosCountBadge'),
+  activeCasosSearchInput: document.getElementById('activeCasosSearchInput'),
+  activeCasosListContainer: document.getElementById('activeCasosListContainer'),
   quickObsForm: document.getElementById('quickObsForm'),
   quickCasoSelect: document.getElementById('quickCasoSelect'),
   quickCasoError: document.getElementById('quickCasoError'),
@@ -137,7 +142,97 @@ function populateSelectOptions(selectEl, defaultLabel, items, formatLabel) {
   }
 }
 
+function createActiveCaseItem(caso) {
+  const row = document.createElement('div');
+  row.className = 'dece-active-case-item';
+
+  const info = document.createElement('div');
+  info.style.minWidth = '0';
+
+  const nameRow = document.createElement('div');
+  nameRow.style.display = 'flex';
+  nameRow.style.alignItems = 'center';
+  nameRow.style.gap = '8px';
+  nameRow.style.flexWrap = 'wrap';
+
+  const nameEl = document.createElement('strong');
+  nameEl.textContent = `${caso.alumno_nombres} ${caso.alumno_apellidos}`;
+
+  const badge = document.createElement('span');
+  badge.className = `badge ${getBadgeClass(caso.estado)}`;
+  badge.textContent = ESTADO_LABELS[caso.estado] || caso.estado;
+
+  nameRow.appendChild(nameEl);
+  nameRow.appendChild(badge);
+
+  const metaEl = document.createElement('div');
+  metaEl.className = 'text-secondary';
+  metaEl.style.fontSize = '0.8rem';
+  const aulaText = caso.aula_nombre ? `${caso.aula_nombre} (${caso.aula_nivel})` : 'Sin aula';
+  metaEl.textContent = `Caso #${caso.id} · ${aulaText}`;
+
+  info.appendChild(nameRow);
+  info.appendChild(metaEl);
+
+  const actions = document.createElement('div');
+  actions.className = 'dece-active-case-actions';
+
+  const btnSelect = document.createElement('button');
+  btnSelect.type = 'button';
+  btnSelect.className = 'btn btn-primary btn-sm';
+  btnSelect.textContent = 'Anotar';
+  btnSelect.addEventListener('click', () => {
+    el.quickCasoSelect.value = String(caso.id);
+    setFieldError(el.quickCasoError, '');
+    el.quickNotaInternaInput.focus();
+  });
+
+  const linkCase = document.createElement('a');
+  linkCase.href = resolvePath(`/pages/dece/seguimiento.html?casoId=${caso.id}`);
+  linkCase.className = 'btn btn-secondary btn-sm';
+  linkCase.textContent = 'Ver';
+
+  actions.appendChild(btnSelect);
+  actions.appendChild(linkCase);
+
+  row.appendChild(info);
+  row.appendChild(actions);
+  return row;
+}
+
+function renderActiveCasosList() {
+  const query = state.activeCasosSearch.toLowerCase();
+  const filtered = state.casosAbiertos.filter((caso) => {
+    if (!query) {
+      return true;
+    }
+    const text = `${caso.alumno_nombres} ${caso.alumno_apellidos} ${caso.aula_nombre || ''} ${caso.estado}`.toLowerCase();
+    return text.includes(query);
+  });
+
+  const totalActivos = state.casosAbiertos.length;
+  el.activeCasosCountBadge.textContent = `${totalActivos} ${totalActivos === 1 ? 'activo' : 'activos'}`;
+  clearElement(el.activeCasosListContainer);
+
+  if (filtered.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'text-secondary';
+    empty.style.padding = '12px 4px';
+    empty.style.fontSize = '0.88rem';
+    empty.textContent = totalActivos === 0
+      ? 'No hay casos activos en este momento.'
+      : 'Ningún caso activo coincide con la búsqueda.';
+    el.activeCasosListContainer.appendChild(empty);
+    return;
+  }
+
+  filtered.forEach((caso) => {
+    el.activeCasosListContainer.appendChild(createActiveCaseItem(caso));
+  });
+}
+
 function populateCatalogs(data) {
+  state.casosAbiertos = data.casosAbiertos || [];
   populateSelectOptions(
     el.filterAulaSelect,
     'Todas las aulas',
@@ -153,13 +248,14 @@ function populateCatalogs(data) {
   populateSelectOptions(
     el.quickCasoSelect,
     'Selecciona un caso abierto...',
-    data.casosAbiertos || [],
+    state.casosAbiertos,
     (caso) => {
       const estadoTxt = ESTADO_LABELS[caso.estado] || caso.estado;
       const aulaTxt = caso.aula_nombre || 'Sin aula';
-      return `${caso.alumno_nombres} ${caso.alumno_apellidos} (${aulaTxt}) · ${estadoTxt}`;
+      return `#${caso.id} · ${caso.alumno_nombres} ${caso.alumno_apellidos} (${aulaTxt}) · ${estadoTxt}`;
     }
   );
+  renderActiveCasosList();
 }
 
 function createObsCardHeader(item) {
@@ -276,7 +372,7 @@ async function loadObservaciones(reloadCatalogs = false) {
   hideBanner(el.feedback);
   try {
     const query = buildQueryParams();
-    const res = await apiRequest(`/dece/observaciones?${query}`);
+    const res = await apiRequest(`/api/dece/observaciones?${query}`);
     const data = res.data || {};
     renderKpis(data.kpis);
     if (!state.catalogsLoaded || reloadCatalogs) {
@@ -285,7 +381,7 @@ async function loadObservaciones(reloadCatalogs = false) {
     }
     renderFeed(data.observaciones);
   } catch (error) {
-    showBanner(el.feedback, error.message || 'No se pudo cargar el panel de observaciones DECE.', 'error');
+    showBanner(el.feedback, 'error', error.message || 'No se pudo cargar el panel de observaciones DECE.');
   }
 }
 
@@ -304,8 +400,8 @@ async function handleQuickObsSubmit(event) {
     setFieldError(el.quickCasoError, 'Selecciona un caso activo para registrar la observación.');
     hasError = true;
   }
-  if (!notaInterna) {
-    setFieldError(el.quickNotaError, 'La nota interna confidencial es obligatoria.');
+  if (notaInterna.length < 5) {
+    setFieldError(el.quickNotaError, 'La nota interna confidencial debe tener al menos 5 caracteres.');
     hasError = true;
   }
   if (hasError) {
@@ -314,7 +410,7 @@ async function handleQuickObsSubmit(event) {
 
   el.btnGuardarQuickObs.disabled = true;
   try {
-    await apiRequest(`/dece/casos/${seguimientoId}/observaciones`, {
+    await apiRequest(`/api/dece/casos/${seguimientoId}/observaciones`, {
       method: 'POST',
       body: JSON.stringify({ notaInterna, proximoPaso })
     });
@@ -322,9 +418,9 @@ async function handleQuickObsSubmit(event) {
     el.quickProximoPasoInput.value = '';
     state.page = 1;
     await loadObservaciones(true);
-    showBanner(el.feedback, 'Observación confidencial registrada en el historial del caso.', 'success');
+    showBanner(el.feedback, 'success', 'Observación confidencial registrada en el historial del caso.');
   } catch (error) {
-    showBanner(el.feedback, error.message || 'No se pudo guardar la observación.', 'error');
+    showBanner(el.feedback, 'error', error.message || 'No se pudo guardar la observación.');
   } finally {
     el.btnGuardarQuickObs.disabled = false;
   }
@@ -351,6 +447,11 @@ function resetFilters() {
 }
 
 function bindEvents() {
+  el.activeCasosSearchInput.addEventListener('input', () => {
+    state.activeCasosSearch = el.activeCasosSearchInput.value.trim();
+    renderActiveCasosList();
+  });
+
   el.quickObsForm.addEventListener('submit', handleQuickObsSubmit);
 
   el.filterSearchInput.addEventListener('input', () => {

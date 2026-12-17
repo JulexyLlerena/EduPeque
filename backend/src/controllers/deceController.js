@@ -75,12 +75,22 @@ async function getObservacionesPanel(req, res, next) {
   }
 }
 
+async function getReportesResumen(req, res, next) {
+  try {
+    const data = await deceService.getResumenReportes(req.query);
+    res.json({ ok: true, data });
+  } catch (error) {
+    next(error);
+  }
+}
+
 module.exports = {
   getPanel,
   getCasoDetalle,
   actualizarEstado,
   crearObservacion,
   getReportes,
+  getReportesResumen,
   getCasoHistorial,
   getObservacionesPanel
 };

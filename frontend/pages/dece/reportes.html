@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EduPeque | Reportes DECE</title>
+  <link rel="stylesheet" href="/assets/css/base.css" />
+  <link rel="stylesheet" href="/assets/css/layout.css" />
+  <link rel="stylesheet" href="/assets/css/components.css" />
+  <link rel="stylesheet" href="/assets/css/dece.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div>
+        <div class="brand-wordmark">edupeque</div>
+        <div class="sidebar-section-label">BIENESTAR ESTUDIANTIL</div>
+        <nav class="sidebar-nav">
+          <a href="/pages/dece/seguimiento.html" class="nav-item">Casos de seguimiento</a>
+          <a href="/pages/dece/observaciones.html" class="nav-item">Observaciones</a>
+          <a href="/pages/dece/reportes.html" class="nav-item active">Reportes</a>
+        </nav>
+      </div>
+      <div class="sidebar-footer">
+        <div>Un espacio para crecer.</div>
+        <a href="/pages/dece/seguimiento.html">Panel DECE</a>
+      </div>
+    </aside>
+
+    <div class="main-area">
+      <header class="topbar">
+        <div class="topbar-breadcrumb">DECE / Reportes</div>
+        <div class="topbar-user" id="topbarUserLabel">Cargando sesión...</div>
+        <div class="topbar-actions">
+          <button type="button" id="btnLogout" class="btn btn-secondary btn-sm">× Cerrar sesión</button>
+        </div>
+      </header>
+
+      <main class="page-content">
+        <div id="deceFeedbackAlert" class="alert hidden"></div>
+
+        <div class="page-header-row">
+          <div>
+            <h1 class="page-title">Reportes e indicadores DECE</h1>
+            <p class="page-subtitle">
+              Consolidado institucional de casos de bienestar estudiantil por aula, categoría conductual y equipo DECE.
+            </p>
+          </div>
+          <div class="dece-no-print" style="display: flex; gap: 10px; flex-wrap: wrap;">
+            <button type="button" id="btnExportarCsv" class="btn btn-secondary btn-sm">
+              Exportar CSV
+            </button>
+            <button type="button" id="btnImprimirReporte" class="btn btn-primary btn-sm">
+              Imprimir / PDF
+            </button>
+          </div>
+        </div>
+
+        <section class="card dece-no-print" style="margin-bottom: 18px;">
+          <h2 style="font-size: 1.05rem; font-weight: 800; margin-bottom: 12px;">Filtros del reporte</h2>
+          <div class="dece-obs-filters-grid">
+            <div>
+              <label for="filterPeriodoSelect" class="form-label">Periodo lectivo</label>
+              <select id="filterPeriodoSelect" class="form-control">
+                <option value="">Todos los periodos</option>
+              </select>
+            </div>
+            <div>
+              <label for="filterNivelSelect" class="form-label">Nivel educativo</label>
+              <select id="filterNivelSelect" class="form-control">
+                <option value="">Todos los niveles</option>
+              </select>
+            </div>
+            <div>
+              <label for="filterFechaInicio" class="form-label">Apertura desde</label>
+              <input type="date" id="filterFechaInicio" class="form-control" />
+            </div>
+            <div>
+              <label for="filterFechaFin" class="form-label">Apertura hasta</label>
+              <input type="date" id="filterFechaFin" class="form-control" />
+            </div>
+          </div>
+          <div class="dece-obs-filters-actions">
+            <span id="reporteScopeLabel" class="text-secondary" style="font-size: 0.85rem; font-weight: 700;">
+              Cargando resumen institucional...
+            </span>
+            <button type="button" id="btnLimpiarFiltros" class="btn btn-secondary btn-sm">
+              Limpiar filtros
+            </button>
+          </div>
+        </section>
+
+        <section class="dece-kpi-grid-4">
+          <div class="kpi-card kpi-lavender">
+            <div class="kpi-value" id="kpiTotalCasos">0</div>
+            <div class="kpi-label">Total de casos</div>
+          </div>
+          <div class="kpi-card kpi-yellow">
+            <div class="kpi-value" id="kpiCasosActivos">0</div>
+            <div class="kpi-label" id="kpiCasosActivosDetalle">Casos activos</div>
+          </div>
+          <div class="kpi-card kpi-mint">
+            <div class="kpi-value" id="kpiTasaCierre">0%</div>
+            <div class="kpi-label" id="kpiCerradosDetalle">Tasa de cierre</div>
+          </div>
+          <div class="kpi-card kpi-blue">
+            <div class="kpi-value" id="kpiTotalObs">0</div>
+            <div class="kpi-label" id="kpiPromedioDetalle">Observaciones DECE</div>
+          </div>
+        </section>
+
+        <section class="dece-report-split">
+          <div class="card">
+            <h2 style="font-size: 1.05rem; font-weight: 800; margin-bottom: 12px;">
+              Distribución por estado de seguimiento
+            </h2>
+            <div id="estadoDistributionContainer" class="dece-bar-list"></div>
+          </div>
+          <div class="card">
+            <h2 style="font-size: 1.05rem; font-weight: 800; margin-bottom: 12px;">
+              Derivaciones por categoría conductual
+            </h2>
+            <div id="categoriaDistributionContainer" class="dece-bar-list"></div>
+          </div>
+        </section>
+
+        <section class="card" style="margin-bottom: 18px;">
+          <div class="dece-obs-card-header">
+            <h2 style="font-size: 1.05rem; font-weight: 800; margin: 0;">Consolidado por aula</h2>
+            <span id="aulasCountBadge" class="badge badge-neutral">0 aulas</span>
+          </div>
+          <div id="reporteAulasTableContainer"></div>
+        </section>
+
+        <section class="dece-report-split">
+          <div class="card">
+            <h2 style="font-size: 1.05rem; font-weight: 800; margin-bottom: 12px;">
+              Actividad del equipo DECE
+            </h2>
+            <div id="reporteOrientadoresContainer"></div>
+          </div>
+          <div class="card">
+            <h2 style="font-size: 1.05rem; font-weight: 800; margin-bottom: 12px;">
+              Casos prioritarios pendientes de revisión
+            </h2>
+            <div id="reportePrioritariosContainer"></div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <script type="module" src="/assets/js/dece/reportes.js"></script>
+</body>
+</html>

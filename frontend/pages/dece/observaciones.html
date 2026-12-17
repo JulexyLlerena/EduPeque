@@ -18,7 +18,7 @@
         <nav class="sidebar-nav">
           <a href="/pages/dece/seguimiento.html" class="nav-item">Casos de seguimiento</a>
           <a href="/pages/dece/observaciones.html" class="nav-item active">Observaciones</a>
-          <a href="/pages/dece/seguimiento.html#reportes-dece" class="nav-item">Reportes</a>
+          <a href="/pages/dece/reportes.html" class="nav-item">Reportes</a>
         </nav>
       </div>
       <div class="sidebar-footer">
@@ -68,20 +68,51 @@
           </div>
         </section>
 
-        <section class="card" style="margin-bottom: 18px;">
-          <h2 style="font-size: 1.05rem; font-weight: 800; margin-bottom: 12px;">
-            Registrar nueva observación confidencial
-          </h2>
-          <form id="quickObsForm" novalidate>
-            <div class="dece-filters-row" style="margin-bottom: 12px;">
-              <div>
+        <section class="dece-obs-top-grid">
+          <div class="card">
+            <div class="dece-obs-card-header" style="margin-bottom: 10px;">
+              <h2 style="font-size: 1.05rem; font-weight: 800; margin: 0;">Casos activos disponibles</h2>
+              <span id="activeCasosCountBadge" class="badge badge-mint">0 activos</span>
+            </div>
+            <p class="text-secondary" style="font-size: 0.85rem; margin-bottom: 10px;">
+              Estudiantes en estado pendiente de revisión o en acompañamiento. Selecciona uno para anotar una observación.
+            </p>
+            <input
+              type="search"
+              id="activeCasosSearchInput"
+              class="form-control"
+              style="margin-bottom: 10px;"
+              maxlength="80"
+              placeholder="Filtrar casos activos por estudiante o aula..."
+            />
+            <div id="activeCasosListContainer" class="dece-active-cases-scroll"></div>
+          </div>
+
+          <div class="card">
+            <h2 style="font-size: 1.05rem; font-weight: 800; margin-bottom: 12px;">
+              Registrar nueva observación confidencial
+            </h2>
+            <form id="quickObsForm" novalidate>
+              <div style="margin-bottom: 12px;">
                 <label for="quickCasoSelect" class="form-label">Caso activo / estudiante</label>
                 <select id="quickCasoSelect" class="form-control" required>
                   <option value="">Selecciona un caso abierto...</option>
                 </select>
                 <div id="quickCasoError" class="form-error hidden"></div>
               </div>
-              <div>
+              <div style="margin-bottom: 12px;">
+                <label for="quickNotaInternaInput" class="form-label">Nota interna confidencial</label>
+                <textarea
+                  id="quickNotaInternaInput"
+                  class="form-control"
+                  rows="3"
+                  maxlength="1000"
+                  placeholder="Registra avances, acuerdos con docente o seguimiento psicoeducativo..."
+                  required
+                ></textarea>
+                <div id="quickNotaError" class="form-error hidden"></div>
+              </div>
+              <div style="margin-bottom: 12px;">
                 <label for="quickProximoPasoInput" class="form-label">Próximo paso acordado (opcional)</label>
                 <input
                   type="text"
@@ -91,25 +122,13 @@
                   placeholder="Ej. Entrevista familiar el próximo martes..."
                 />
               </div>
-            </div>
-            <div style="margin-bottom: 12px;">
-              <label for="quickNotaInternaInput" class="form-label">Nota interna confidencial</label>
-              <textarea
-                id="quickNotaInternaInput"
-                class="form-control"
-                rows="3"
-                maxlength="1000"
-                placeholder="Registra avances, acuerdos con docente o seguimiento psicoeducativo..."
-                required
-              ></textarea>
-              <div id="quickNotaError" class="form-error hidden"></div>
-            </div>
-            <div style="display: flex; justify-content: flex-end;">
-              <button type="submit" id="btnGuardarQuickObs" class="btn btn-primary">
-                Guardar observación
-              </button>
-            </div>
-          </form>
+              <div style="display: flex; justify-content: flex-end;">
+                <button type="submit" id="btnGuardarQuickObs" class="btn btn-primary">
+                  Guardar observación
+                </button>
+              </div>
+            </form>
+          </div>
         </section>
 
         <section class="card" style="margin-bottom: 18px;">

@@ -301,6 +301,35 @@ async function getPanelObservaciones(query = {}) {
   };
 }
 
+async function getResumenReportes(query = {}) {
+  const periodoLectivo = query.periodoLectivo ? normalizeText(query.periodoLectivo).slice(0, 30) : null;
+  const nivel = query.nivel ? normalizeText(query.nivel).slice(0, 50) : null;
+  const { fechaInicio, fechaFin } = parseOptionalDateRange(query.fechaInicio, query.fechaFin);
+
+  const filters = {
+    periodoLectivo: periodoLectivo || null,
+    nivel: nivel || null,
+    fechaInicio,
+    fechaFin
+  };
+
+  const [catalogos, aulaYResumen, detalleAnalitico] = await Promise.all([
+    deceModel.listReportesCatalogos(),
+    deceModel.getReportesPorAulaAndKpis(filters),
+    deceModel.getReportesPorCategoriaAndOrientador(filters)
+  ]);
+
+  return {
+    filtros: filters,
+    catalogos,
+    kpis: aulaYResumen.kpis,
+    porAula: aulaYResumen.porAula,
+    porCategoria: detalleAnalitico.porCategoria,
+    porOrientador: detalleAnalitico.porOrientador,
+    casosPrioritarios: detalleAnalitico.casosPrioritarios
+  };
+}
+
 module.exports = {
   ESTADOS_SEGUIMIENTO,
   getPanelSeguimiento,
@@ -308,6 +337,7 @@ module.exports = {
   cambiarEstadoCaso,
   agregarObservacion,
   getReportes,
+  getResumenReportes,
   getHistorialAlumnoCaso,
   getPanelObservaciones
 };

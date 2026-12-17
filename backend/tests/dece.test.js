@@ -146,6 +146,9 @@ async function runDeceTests() {
     const originalObsKpis = deceModel.getObservacionesKpis;
     const originalOrientadores = deceModel.listPersonalDeceActivo;
     const originalObsPanel = deceModel.listObservacionesPanel;
+    const originalReportCatalogos = deceModel.listReportesCatalogos;
+    const originalReportAulas = deceModel.getReportesPorAulaAndKpis;
+    const originalReportDetalle = deceModel.getReportesPorCategoriaAndOrientador;
     deceModel.getKpis = async () => ({ casosActivos: 1, pendienteRevision: 1, enAcompanamiento: 0 });
     deceModel.listAulasActivas = async () => [];
     deceModel.listCasos = async () => [];
@@ -160,6 +163,16 @@ async function runDeceTests() {
     deceModel.listObservacionesPanel = async () => ({
       total: 1,
       items: [{ id: 10, seguimiento_id: 5, nota_interna: 'Seguimiento familiar', proximo_paso: 'Entrevista' }]
+    });
+    deceModel.listReportesCatalogos = async () => ({ periodos: ['2025-2026'], niveles: ['Inicial 1'] });
+    deceModel.getReportesPorAulaAndKpis = async () => ({
+      kpis: { totalCasos: 5, casosActivos: 3, pendienteRevision: 1, enAcompanamiento: 2, cerrados: 2, tasaCierrePorcentaje: 40, totalObservaciones: 6, promedioConductual: 3.2 },
+      porAula: [{ aula_id: 1, aula_nombre: 'Aula Girasoles', aula_nivel: 'Inicial 1', periodo_lectivo: '2025-2026', total_casos: 5 }]
+    });
+    deceModel.getReportesPorCategoriaAndOrientador = async () => ({
+      porCategoria: [{ categoria_id: 1, categoria_nombre: 'Regulación emocional', total_registros_derivados: 4, alumnos_unicos: 3, promedio_puntaje: 2.5 }],
+      porOrientador: [{ personal_dece_id: 1, nombre_completo: 'Ana López', cargo: 'Psicóloga', total_observaciones: 6, casos_atendidos: 3, con_proximo_paso: 4 }],
+      casosPrioritarios: []
     });
 
     const app = express();
@@ -221,6 +234,15 @@ async function runDeceTests() {
       assert.equal(obsBody.data.kpis.totalObservaciones, 4);
       assert.equal(obsBody.data.orientadores.length, 1);
       assert.equal(obsBody.data.observaciones.items.length, 1);
+
+      const repResRes = await fetch(`${baseUrl}/api/dece/reportes/resumen?periodoLectivo=2025-2026`, {
+        headers: { Cookie: cookie }
+      });
+      assert.equal(repResRes.status, 200);
+      const repResBody = await repResRes.json();
+      assert.equal(repResBody.ok, true);
+      assert.equal(repResBody.data.kpis.totalCasos, 5);
+      assert.equal(repResBody.data.porAula.length, 1);
     } finally {
       await new Promise((resolve) => server.close(resolve));
       database.getPool = originalGetPool;
@@ -231,6 +253,9 @@ async function runDeceTests() {
       deceModel.getObservacionesKpis = originalObsKpis;
       deceModel.listPersonalDeceActivo = originalOrientadores;
       deceModel.listObservacionesPanel = originalObsPanel;
+      deceModel.listReportesCatalogos = originalReportCatalogos;
+      deceModel.getReportesPorAulaAndKpis = originalReportAulas;
+      deceModel.getReportesPorCategoriaAndOrientador = originalReportDetalle;
     }
   });
 
@@ -292,6 +317,53 @@ async function runDeceTests() {
       deceModel.listPersonalDeceActivo = originalOrientadores;
       deceModel.listCasos = originalCasos;
       deceModel.listObservacionesPanel = originalObsPanel;
+    }
+  });
+
+  // 5. Resumen analítico de reportes DECE
+  await test('deceService.getResumenReportes valida fechas y consolida indicadores', async () => {
+    const originalCatalogos = deceModel.listReportesCatalogos;
+    const originalPorAula = deceModel.getReportesPorAulaAndKpis;
+    const originalDetalle = deceModel.getReportesPorCategoriaAndOrientador;
+
+    deceModel.listReportesCatalogos = async () => ({
+      periodos: ['2025-2026'],
+      niveles: ['Inicial 1', 'Inicial 2']
+    });
+    deceModel.getReportesPorAulaAndKpis = async (filters) => {
+      assert.equal(filters.periodoLectivo, '2025-2026');
+      assert.equal(filters.nivel, 'Inicial 1');
+      return {
+        kpis: { totalCasos: 10, casosActivos: 6, pendienteRevision: 2, enAcompanamiento: 4, cerrados: 4, tasaCierrePorcentaje: 40, totalObservaciones: 12, promedioConductual: 3.1 },
+        porAula: [{ aula_id: 2, aula_nombre: 'Aula Estrellas', total_casos: 10 }]
+      };
+    };
+    deceModel.getReportesPorCategoriaAndOrientador = async () => ({
+      porCategoria: [{ categoria_id: 1, categoria_nombre: 'Convivencia', total_registros_derivados: 8 }],
+      porOrientador: [{ personal_dece_id: 1, nombre_completo: 'Carlos Vera', total_observaciones: 12 }],
+      casosPrioritarios: [{ id: 21, estado: 'PENDIENTE_REVISION' }]
+    });
+
+    try {
+      await assert.rejects(
+        () => deceService.getResumenReportes({ fechaInicio: '2026-12-10', fechaFin: '2026-12-01' }),
+        /fecha de inicio no puede ser posterior/
+      );
+
+      const resumen = await deceService.getResumenReportes({
+        periodoLectivo: '2025-2026',
+        nivel: 'Inicial 1'
+      });
+
+      assert.equal(resumen.kpis.tasaCierrePorcentaje, 40);
+      assert.equal(resumen.porAula.length, 1);
+      assert.equal(resumen.porCategoria.length, 1);
+      assert.equal(resumen.porOrientador.length, 1);
+      assert.equal(resumen.casosPrioritarios.length, 1);
+    } finally {
+      deceModel.listReportesCatalogos = originalCatalogos;
+      deceModel.getReportesPorAulaAndKpis = originalPorAula;
+      deceModel.getReportesPorCategoriaAndOrientador = originalDetalle;
     }
   });
 

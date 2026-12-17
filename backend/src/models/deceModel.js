@@ -305,6 +305,227 @@ async function listObservacionesPanel({
   return { total, items: itemsRes.rows };
 }
 
+async function listReportesCatalogos() {
+  const pool = getPool();
+  const [periodosRes, nivelesRes] = await Promise.all([
+    pool.query(
+      `SELECT DISTINCT periodo_lectivo
+       FROM aulas
+       WHERE activa = TRUE
+       ORDER BY periodo_lectivo DESC`
+    ),
+    pool.query(
+      `SELECT DISTINCT nivel
+       FROM aulas
+       WHERE activa = TRUE
+       ORDER BY nivel ASC`
+    )
+  ]);
+
+  return {
+    periodos: periodosRes.rows.map((r) => r.periodo_lectivo).filter(Boolean),
+    niveles: nivelesRes.rows.map((r) => r.nivel).filter(Boolean)
+  };
+}
+
+function buildReportesDateParams({ periodoLectivo = null, nivel = null, fechaInicio = null, fechaFin = null }) {
+  return [
+    periodoLectivo || null,
+    nivel || null,
+    fechaInicio || null,
+    fechaFin || null
+  ];
+}
+
+async function getReportesPorAulaAndKpis(filters) {
+  const pool = getPool();
+  const params = buildReportesDateParams(filters);
+
+  const [aulasRes, kpisRes] = await Promise.all([
+    pool.query(
+      `WITH casos_filtrados AS (
+         SELECT sd.id, sd.estado, m.aula_id, rc.puntaje
+         FROM seguimientos_dece sd
+         INNER JOIN alumnos al ON al.id = sd.alumno_id AND al.activo = TRUE
+         INNER JOIN matriculas m ON m.alumno_id = al.id AND m.estado = 'ACTIVA'
+         LEFT JOIN registros_conducta rc ON rc.id = sd.ultimo_registro_id
+         WHERE ($3::date IS NULL OR sd.fecha_apertura::date >= $3::date)
+           AND ($4::date IS NULL OR sd.fecha_apertura::date <= $4::date)
+       ),
+       obs_por_caso AS (
+         SELECT seguimiento_id, COUNT(*)::int AS total_obs
+         FROM observaciones_dece
+         GROUP BY seguimiento_id
+       )
+       SELECT a.id AS aula_id,
+              a.nombre AS aula_nombre,
+              a.nivel AS aula_nivel,
+              a.periodo_lectivo,
+              COUNT(cf.id)::int AS total_casos,
+              COUNT(CASE WHEN cf.estado = 'PENDIENTE_REVISION' THEN 1 END)::int AS pendientes_revision,
+              COUNT(CASE WHEN cf.estado = 'EN_ACOMPANAMIENTO' THEN 1 END)::int AS en_acompanamiento,
+              COUNT(CASE WHEN cf.estado = 'CERRADO' THEN 1 END)::int AS cerrados,
+              COALESCE(SUM(COALESCE(opc.total_obs, 0)), 0)::int AS total_observaciones,
+              ROUND(AVG(cf.puntaje), 1) AS promedio_puntaje
+       FROM aulas a
+       LEFT JOIN casos_filtrados cf ON cf.aula_id = a.id
+       LEFT JOIN obs_por_caso opc ON opc.seguimiento_id = cf.id
+       WHERE a.activa = TRUE
+         AND ($1::varchar IS NULL OR a.periodo_lectivo = $1)
+         AND ($2::varchar IS NULL OR a.nivel = $2)
+       GROUP BY a.id, a.nombre, a.nivel, a.periodo_lectivo
+       ORDER BY total_casos DESC, a.nivel ASC, a.nombre ASC`,
+      params
+    ),
+    pool.query(
+      `WITH casos_alcance AS (
+         SELECT sd.id, sd.estado, rc.puntaje
+         FROM seguimientos_dece sd
+         INNER JOIN alumnos al ON al.id = sd.alumno_id AND al.activo = TRUE
+         INNER JOIN matriculas m ON m.alumno_id = al.id AND m.estado = 'ACTIVA'
+         INNER JOIN aulas a ON a.id = m.aula_id AND a.activa = TRUE
+         LEFT JOIN registros_conducta rc ON rc.id = sd.ultimo_registro_id
+         WHERE ($1::varchar IS NULL OR a.periodo_lectivo = $1)
+           AND ($2::varchar IS NULL OR a.nivel = $2)
+           AND ($3::date IS NULL OR sd.fecha_apertura::date >= $3::date)
+           AND ($4::date IS NULL OR sd.fecha_apertura::date <= $4::date)
+       )
+       SELECT COUNT(*)::int AS total_casos,
+              COUNT(CASE WHEN estado = 'PENDIENTE_REVISION' THEN 1 END)::int AS pendiente_revision,
+              COUNT(CASE WHEN estado = 'EN_ACOMPANAMIENTO' THEN 1 END)::int AS en_acompanamiento,
+              COUNT(CASE WHEN estado = 'CERRADO' THEN 1 END)::int AS cerrados,
+              ROUND(AVG(puntaje), 1) AS promedio_conductual,
+              (SELECT COUNT(*)::int
+               FROM observaciones_dece od
+               WHERE od.seguimiento_id IN (SELECT id FROM casos_alcance)) AS total_observaciones
+       FROM casos_alcance`,
+      params
+    )
+  ]);
+
+  const k = kpisRes.rows[0] || {};
+  const totalCasos = Number(k.total_casos || 0);
+  const cerrados = Number(k.cerrados || 0);
+  const pendienteRevision = Number(k.pendiente_revision || 0);
+  const enAcompanamiento = Number(k.en_acompanamiento || 0);
+
+  return {
+    kpis: {
+      totalCasos,
+      casosActivos: pendienteRevision + enAcompanamiento,
+      pendienteRevision,
+      enAcompanamiento,
+      cerrados,
+      tasaCierrePorcentaje: totalCasos > 0 ? Math.round((cerrados / totalCasos) * 100) : 0,
+      totalObservaciones: Number(k.total_observaciones || 0),
+      promedioConductual: k.promedio_conductual !== null && k.promedio_conductual !== undefined
+        ? Number(k.promedio_conductual)
+        : null
+    },
+    porAula: aulasRes.rows.map((row) => ({
+      ...row,
+      promedio_puntaje: row.promedio_puntaje !== null ? Number(row.promedio_puntaje) : null
+    }))
+  };
+}
+
+async function getReportesPorCategoriaAndOrientador(filters) {
+  const pool = getPool();
+  const params = buildReportesDateParams(filters);
+
+  const [catRes, oriRes, prioRes] = await Promise.all([
+    pool.query(
+      `WITH rc_filtrado AS (
+         SELECT rc.id, rc.categoria_id, rc.alumno_id, rc.puntaje
+         FROM registros_conducta rc
+         INNER JOIN alumnos al ON al.id = rc.alumno_id AND al.activo = TRUE
+         INNER JOIN matriculas m ON m.alumno_id = al.id AND m.estado = 'ACTIVA'
+         INNER JOIN aulas a ON a.id = m.aula_id AND a.activa = TRUE
+         WHERE rc.requiere_seguimiento_dece = TRUE
+           AND ($1::varchar IS NULL OR a.periodo_lectivo = $1)
+           AND ($2::varchar IS NULL OR a.nivel = $2)
+           AND ($3::date IS NULL OR rc.fecha_registro::date >= $3::date)
+           AND ($4::date IS NULL OR rc.fecha_registro::date <= $4::date)
+       )
+       SELECT cc.id AS categoria_id,
+              cc.nombre AS categoria_nombre,
+              COUNT(rf.id)::int AS total_registros_derivados,
+              COUNT(DISTINCT rf.alumno_id)::int AS alumnos_unicos,
+              ROUND(AVG(rf.puntaje), 1) AS promedio_puntaje
+       FROM categorias_conducta cc
+       LEFT JOIN rc_filtrado rf ON rf.categoria_id = cc.id
+       WHERE cc.activa = TRUE
+       GROUP BY cc.id, cc.nombre
+       ORDER BY total_registros_derivados DESC, cc.nombre ASC`,
+      params
+    ),
+    pool.query(
+      `WITH od_filtrado AS (
+         SELECT od.id, od.personal_dece_id, od.seguimiento_id, od.proximo_paso
+         FROM observaciones_dece od
+         INNER JOIN seguimientos_dece sd ON sd.id = od.seguimiento_id
+         INNER JOIN alumnos al ON al.id = sd.alumno_id AND al.activo = TRUE
+         INNER JOIN matriculas m ON m.alumno_id = al.id AND m.estado = 'ACTIVA'
+         INNER JOIN aulas a ON a.id = m.aula_id AND a.activa = TRUE
+         WHERE ($1::varchar IS NULL OR a.periodo_lectivo = $1)
+           AND ($2::varchar IS NULL OR a.nivel = $2)
+           AND ($3::date IS NULL OR od.fecha_observacion::date >= $3::date)
+           AND ($4::date IS NULL OR od.fecha_observacion::date <= $4::date)
+       )
+       SELECT pd.id AS personal_dece_id,
+              pd.cargo,
+              CONCAT(u.nombres, ' ', u.apellidos) AS nombre_completo,
+              COUNT(of.id)::int AS total_observaciones,
+              COUNT(DISTINCT of.seguimiento_id)::int AS casos_atendidos,
+              COUNT(CASE WHEN NULLIF(TRIM(COALESCE(of.proximo_paso, '')), '') IS NOT NULL THEN 1 END)::int AS con_proximo_paso
+       FROM personal_dece pd
+       INNER JOIN usuarios u ON u.id = pd.usuario_id
+       LEFT JOIN od_filtrado of ON of.personal_dece_id = pd.id
+       WHERE pd.activo = TRUE AND u.activo = TRUE
+       GROUP BY pd.id, pd.cargo, u.nombres, u.apellidos
+       ORDER BY total_observaciones DESC, u.apellidos ASC`,
+      params
+    ),
+    pool.query(
+      `SELECT sd.id,
+              sd.estado,
+              sd.fecha_apertura,
+              al.nombres AS alumno_nombres,
+              al.apellidos AS alumno_apellidos,
+              a.nombre AS aula_nombre,
+              a.nivel AS aula_nivel,
+              cc.nombre AS ultima_categoria,
+              rc.puntaje AS ultimo_puntaje,
+              (SELECT COUNT(*)::int
+               FROM registros_conducta rc2
+               WHERE rc2.alumno_id = sd.alumno_id AND rc2.requiere_seguimiento_dece = TRUE) AS total_registros_marcados
+       FROM seguimientos_dece sd
+       INNER JOIN alumnos al ON al.id = sd.alumno_id AND al.activo = TRUE
+       INNER JOIN matriculas m ON m.alumno_id = al.id AND m.estado = 'ACTIVA'
+       INNER JOIN aulas a ON a.id = m.aula_id AND a.activa = TRUE
+       LEFT JOIN registros_conducta rc ON rc.id = sd.ultimo_registro_id
+       LEFT JOIN categorias_conducta cc ON cc.id = rc.categoria_id
+       WHERE sd.estado = 'PENDIENTE_REVISION'
+         AND ($1::varchar IS NULL OR a.periodo_lectivo = $1)
+         AND ($2::varchar IS NULL OR a.nivel = $2)
+         AND ($3::date IS NULL OR sd.fecha_apertura::date >= $3::date)
+         AND ($4::date IS NULL OR sd.fecha_apertura::date <= $4::date)
+       ORDER BY total_registros_marcados DESC, sd.fecha_apertura ASC, sd.id ASC
+       LIMIT 10`,
+      params
+    )
+  ]);
+
+  return {
+    porCategoria: catRes.rows.map((row) => ({
+      ...row,
+      promedio_puntaje: row.promedio_puntaje !== null ? Number(row.promedio_puntaje) : null
+    })),
+    porOrientador: oriRes.rows,
+    casosPrioritarios: prioRes.rows
+  };
+}
+
 module.exports = {
   getKpis,
   listAulasActivas,
@@ -317,5 +538,8 @@ module.exports = {
   getConsolidadoPorAula,
   listPersonalDeceActivo,
   getObservacionesKpis,
-  listObservacionesPanel
+  listObservacionesPanel,
+  listReportesCatalogos,
+  getReportesPorAulaAndKpis,
+  getReportesPorCategoriaAndOrientador
 };

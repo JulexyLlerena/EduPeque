@@ -14,5 +14,6 @@ router.get('/casos/:seguimientoId/historial', deceController.getCasoHistorial);
 router.patch('/casos/:seguimientoId/estado', deceController.actualizarEstado);
 router.post('/casos/:seguimientoId/observaciones', deceController.crearObservacion);
 router.get('/reportes', deceController.getReportes);
+router.get('/reportes/resumen', deceController.getReportesResumen);
 
 module.exports = router;
